@@ -1,0 +1,180 @@
+{
+  "base": {
+    "app_token_env": "FEISHU_IP_BASE_APP_TOKEN",
+    "app_token": "N5EhbEk2FaOfYis5L3kcAhbmn3g",
+    "wiki_node_token": "OU9iwF2Zqir1KhkAcLycV64enNh",
+    "title": "IP号内容运营表"
+  },
+  "tables": {
+    "characters": {
+      "table_id": "tbl1hr2ayBPW9HVY",
+      "name": "角色表",
+      "fields": {
+        "character_id": "角色ID",
+        "name": "角色名称",
+        "company_role": "公司身份",
+        "story_role": "角色定位",
+        "one_sentence_persona": "一句话人设",
+        "personality_keywords": "性格关键词",
+        "speaking_style": "说话风格",
+        "common_lines": "常用句式",
+        "forbidden_tone": "禁止口吻",
+        "primary_strength": "最强能力",
+        "secondary_strength": "第二能力",
+        "best_scenes": "擅长场景",
+        "story_types": "适合故事类型",
+        "gender_presentation": "性别呈现",
+        "age_feel": "年龄感",
+        "do_not_write_as": "不适合怎么写",
+        "launch_priority": "出场优先级",
+        "notes": "备注",
+        "hair": "发型",
+        "outfit_style": "穿搭风格",
+        "signature_item": "标志性单品",
+        "common_actions": "常见动作",
+        "common_expressions": "常见表情",
+        "visual_recognition_points": "角色辨识点"
+      },
+      "status_values": {}
+    },
+    "story_materials": {
+      "table_id": "tblbcTbxjb7kPZLe",
+      "name": "故事素材",
+      "fields": {
+        "material_id": "素材ID",
+        "raw_story_material": "原始故事",
+        "target_characters": "涉及人物",
+        "setting_notes": "发生场景",
+        "status": "处理状态"
+      },
+      "status_values": {
+        "pending_seed": "待分析",
+        "pending_seed_selection": "已生成种子",
+        "insufficient": "信息不足",
+        "skipped": "暂不采用"
+      }
+    },
+    "story_seeds": {
+      "table_id": "tbl6iWvo0Tt688Vn",
+      "name": "故事种子",
+      "fields": {
+        "seed_id": "故事ID",
+        "seed_title": "故事标题",
+        "status": "当前状态",
+        "core_character": "核心主角",
+        "characters": "涉及角色",
+        "primary_structure": "主结构",
+        "secondary_structure": "辅助结构",
+        "has_ai": "是否体现AI",
+        "what_happened": "发生了什么",
+        "core_conflict": "冲突点",
+        "twist": "意外点",
+        "message": "想表达什么",
+        "conclusion": "最终结论",
+        "opening_style": "适合开头方式",
+        "ending_style": "适合结尾方式",
+        "emotional_tone": "情绪调性",
+        "early_publish_fit": "是否适合前期发布",
+        "priority": "优先级",
+        "public_level": "可公开程度",
+        "forbidden_content": "不能写出的信息",
+        "source_evidence": "素材|证据",
+        "notes": "备注"
+      },
+      "status_values": {
+        "candidate": "待整理",
+        "confirmed_for_script": "可写脚本",
+        "script_generating": "脚本生成中",
+        "pending_script_review": "待审核",
+        "published": "已发布",
+        "paused": "暂缓"
+      }
+    },
+    "scripts": {
+      "table_id": "tblsduGDiM9ZdPRX",
+      "name": "脚本表",
+      "fields": {
+        "script_id": "脚本ID",
+        "script_title": "脚本标题",
+        "source_seed": "关联种子",
+        "source_material": "关联素材",
+        "logline": "一句话故事",
+        "story_summary": "故事梗概",
+        "characters_json": "角色JSON",
+        "structure_json": "分幕结构JSON",
+        "full_script": "完整脚本",
+        "dialogue_json": "对白JSON",
+        "recommended_pages": "建议页数",
+        "review_notes": "人工修改意见",
+        "status": "状态",
+        "brief_json": "分镜JSON",
+        "error": "错误信息"
+      },
+      "status_values": {
+        "pending_script_review": "待审核脚本",
+        "confirmed_for_comic": "确认生成漫画",
+        "brief_generating": "分镜生成中",
+        "pending_image_generation": "待生成图片",
+        "brief_failed": "分镜生成失败"
+      }
+    },
+    "comic_panels": {
+      "table_id": "tblJsQ4vgoI1Q8zS",
+      "name": "漫画分镜表",
+      "fields": {
+        "page_id": "页面ID",
+        "source_script": "关联脚本",
+        "page_number": "页码",
+        "page_purpose": "页面作用",
+        "page_text": "页面文字",
+        "panel_1_description": "画面1说明",
+        "panel_1_prompt": "画面1提示词",
+        "panel_1_negative_prompt": "画面1反向提示词",
+        "panel_1_image": "画面1图片",
+        "panel_1_image_local_path": "画面1本地路径",
+        "panel_2_description": "画面2说明",
+        "panel_2_prompt": "画面2提示词",
+        "panel_2_negative_prompt": "画面2反向提示词",
+        "panel_2_image": "画面2图片",
+        "panel_2_image_local_path": "画面2本地路径",
+        "dialogue_or_caption": "对白/旁白",
+        "layout_notes": "排版说明",
+        "character_consistency": "角色一致性",
+        "image_generation_model": "图片生成模型",
+        "image_generation_result_json": "图片生成结果JSON",
+        "status": "状态",
+        "error": "错误信息"
+      },
+      "status_values": {
+        "pending_image_generation": "待生成图片",
+        "image_generating": "图片生成中",
+        "pending_human_retouch": "待人工修图",
+        "ready_for_publish": "待发布",
+        "image_failed": "生成失败"
+      }
+    },
+    "xhs_publishing": {
+      "table_id": "tblpWn5uK6nxWAJ4",
+      "name": "小红书发布表",
+      "fields": {
+        "publish_id": "发布ID",
+        "source_script": "关联脚本",
+        "source_pages": "关联页面",
+        "title_options": "标题选项",
+        "recommended_title": "推荐标题",
+        "cover_text": "封面文案",
+        "post_body": "正文",
+        "hashtags": "话题标签",
+        "publishing_notes": "发布注意事项",
+        "risk_notes": "风险提示",
+        "status": "状态"
+      },
+      "status_values": {
+        "pending_packaging": "待包装",
+        "pending_review": "待审核",
+        "ready_to_publish": "可发布",
+        "published": "已发布"
+      }
+    }
+  }
+}

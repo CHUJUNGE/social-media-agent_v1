@@ -1,0 +1,387 @@
+# IP Account Comic Workflow
+
+This workflow is separate from the official-account Canva workflow. It is built
+for an IP account that turns human-provided story materials into Xiaohongshu
+comic posts.
+
+## Data Flow
+
+The model should not fetch Feishu records by itself. The orchestrator reads
+Feishu, builds a clean JSON payload, calls the relevant Skill, validates the
+Skill output, and writes records back to Feishu.
+
+```text
+Character Table + Story Material Table
+  -> ip-story-seed
+  -> Story Seeds Table
+  -> human chooses seed
+  -> ip-comic-script
+  -> Scripts Table
+  -> human approves script
+  -> ip-comic-brief
+  -> Comic Panels Table
+  -> gpt-image-2 image worker / human drawing
+  -> Comic Panels Table image fields
+  -> ip-xhs-packaging
+  -> XHS Publishing Table
+```
+
+## Required Feishu Tables
+
+### Character Table
+
+Purpose:
+
+- source of truth for cast behavior, voice, visual identity, and writing restrictions
+- supports launching with three characters and adding the remaining four later
+
+Logical fields:
+
+- `character_id`
+- `name`
+- `company_role`
+- `story_role`
+- `one_sentence_persona`
+- `personality_keywords`
+- `speaking_style`
+- `common_lines`
+- `forbidden_tone`
+- `primary_strength`
+- `secondary_strength`
+- `best_scenes`
+- `story_types`
+- `gender_presentation`
+- `age_feel`
+- `do_not_write_as`
+- `launch_priority`
+- `notes`
+- `hair`
+- `outfit_style`
+- `signature_item`
+- `common_actions`
+- `common_expressions`
+- `visual_recognition_points`
+
+### Story Materials Table
+
+Human input starts here.
+
+Logical fields:
+
+- `material_id`
+- `material_title`
+- `raw_story_material`
+- `material_type`
+- `target_characters`
+- `setting_notes`
+- `emotion_keywords`
+- `forbidden_content`
+- `reference_links`
+- `status`
+- `seed_result_json`
+- `error`
+
+Statuses:
+
+- `pending_seed`
+- `seed_generating`
+- `pending_seed_selection`
+- `seed_failed`
+
+### Story Seeds Table
+
+One material can produce multiple seeds. Humans choose one seed before script
+generation.
+
+Logical fields:
+
+- `seed_id`
+- `seed_title`
+- `source_material`
+- `one_sentence_story`
+- `core_conflict`
+- `character_relationship`
+- `emotional_arc`
+- `visual_hook`
+- `why_it_works_for_xhs`
+- `suggested_length_pages`
+- `risk_notes`
+- `adoption_status`
+- `status`
+- `seed_json`
+- `script_json`
+- `error`
+
+Statuses:
+
+- `candidate`
+- `confirmed_for_script`
+- `script_generating`
+- `pending_script_review`
+- `script_failed`
+
+Adoption values:
+
+- `pending`
+- `adopted`
+- `not_adopted`
+
+### Scripts Table
+
+Readable script for human review.
+
+Logical fields:
+
+- `script_id`
+- `script_title`
+- `source_seed`
+- `source_material`
+- `logline`
+- `story_summary`
+- `characters_json`
+- `structure_json`
+- `full_script`
+- `dialogue_json`
+- `recommended_pages`
+- `review_notes`
+- `status`
+- `brief_json`
+- `error`
+
+Statuses:
+
+- `pending_script_review`
+- `confirmed_for_comic`
+- `brief_generating`
+- `pending_image_generation`
+- `brief_failed`
+
+### Comic Panels Table
+
+One record should represent one Xiaohongshu page with two panel specs. This is
+easier for human review than one record per panel.
+
+Logical fields:
+
+- `page_id`
+- `source_script`
+- `page_number`
+- `page_purpose`
+- `page_text`
+- `panel_1_description`
+- `panel_1_prompt`
+- `panel_1_negative_prompt`
+- `panel_1_image`
+- `panel_1_image_local_path`
+- `panel_2_description`
+- `panel_2_prompt`
+- `panel_2_negative_prompt`
+- `panel_2_image`
+- `panel_2_image_local_path`
+- `dialogue_or_caption`
+- `layout_notes`
+- `character_consistency`
+- `image_generation_model`
+- `image_generation_result_json`
+- `status`
+- `error`
+
+Statuses:
+
+- `pending_image_generation`
+- `image_generating`
+- `pending_human_retouch`
+- `ready_for_publish`
+- `image_failed`
+
+### XHS Publishing Table
+
+Logical fields:
+
+- `publish_id`
+- `source_script`
+- `source_pages`
+- `title_options`
+- `recommended_title`
+- `cover_text`
+- `post_body`
+- `hashtags`
+- `publishing_notes`
+- `risk_notes`
+- `status`
+
+Statuses:
+
+- `pending_packaging`
+- `pending_review`
+- `ready_to_publish`
+- `published`
+
+## Agent Chain
+
+### 1. Story Seed Agent
+
+Trigger:
+
+```text
+Story Materials.status = pending_seed
+```
+
+Orchestrator input:
+
+- one story material record
+- active character records
+- recent seed titles for duplicate avoidance
+
+Write-back:
+
+- create 3-5 records in Story Seeds
+- update Story Materials.status to `pending_seed_selection`
+- store full seed output JSON in Story Materials.seed_result_json
+
+Human action:
+
+- select one seed by setting adoption status to `adopted`
+- move it to `confirmed_for_script`
+
+### 2. Comic Script Agent
+
+Trigger:
+
+```text
+Story Seeds.status = confirmed_for_script
+Story Seeds.adoption_status = adopted
+```
+
+Orchestrator input:
+
+- adopted seed record
+- linked source material
+- active character records
+- human review notes if any
+
+Write-back:
+
+- create one record in Scripts
+- update Story Seeds.status to `pending_script_review`
+- store full script JSON in Story Seeds.script_json
+
+Human action:
+
+- read and revise the script if needed
+- move Scripts.status to `confirmed_for_comic`
+
+### 3. Comic Brief Agent
+
+Trigger:
+
+```text
+Scripts.status = confirmed_for_comic
+```
+
+Orchestrator input:
+
+- approved script record
+- active character records
+- visual reference rules
+- image model notes
+
+Write-back:
+
+- create 9-12 page records in Comic Panels
+- update Scripts.status to `pending_image_generation`
+- store full brief JSON in Scripts.brief_json
+
+Human action:
+
+- review panel plan
+- either approve automated image generation or draw manually
+- attach final image files back to Comic Panels when manual drawing is used
+
+### 4. Image Generation Worker
+
+Trigger:
+
+```text
+Comic Panels.status = pending_image_generation
+```
+
+Model:
+
+```text
+OPENAI_IMAGE_BASE_URL = https://api.chatanywhere.tech/v1
+OPENAI_IMAGE_MODEL = gpt-image-2
+```
+
+Worker input:
+
+- one Comic Panels page record
+- panel 1 prompt and negative prompt
+- panel 2 prompt and negative prompt
+- character consistency notes
+- global black-and-white simple-line style
+
+API behavior:
+
+- use the OpenAI-compatible image generation endpoint:
+  `POST {OPENAI_IMAGE_BASE_URL}/images/generations`
+- pass `model = OPENAI_IMAGE_MODEL`
+- pass `prompt` from the Comic Panels table prompt field
+- pass `n = 1`
+- pass one panel prompt per request in the first implementation
+- request one image at a time so failed panels can be retried cleanly
+- store returned image bytes/base64 as local files before Feishu write-back
+- use optional output parameters, such as `size` and `quality`, only after the
+  provider confirms support for `gpt-image-2`
+
+Write-back:
+
+- generate one image per panel, or one combined page image if the production
+  choice later changes to page-level generation
+- save raw image files under `IMAGE_OUTPUT_DIR`
+- write local image paths to Comic Panels
+- upload images to Feishu attachment/image fields when Feishu upload support is enabled
+- write `image_generation_model`
+- write `image_generation_result_json`
+- set Comic Panels.status to `pending_human_retouch`
+
+Retry rule:
+
+- retry per page, not per whole script
+- never regenerate pages already marked `ready_for_publish` unless forced
+- preserve previous image paths in result JSON for audit
+
+### 5. XHS Packaging Agent
+
+Trigger:
+
+```text
+Comic Panels.status = ready_for_publish
+```
+
+Orchestrator input:
+
+- script record
+- comic page records
+- active character records
+- recent titles if available
+
+Write-back:
+
+- create one XHS Publishing record
+
+## First Implementation Slice
+
+Start with local CLI commands before automating image generation:
+
+```bash
+python -m social_media_agent.cli ip-seed --material-record-id <record_id> --mapping config/feishu_mapping_ip.json
+python -m social_media_agent.cli ip-script --seed-record-id <record_id> --mapping config/feishu_mapping_ip.json
+python -m social_media_agent.cli ip-brief --script-record-id <record_id> --mapping config/feishu_mapping_ip.json
+python -m social_media_agent.cli ip-generate-images --script-record-id <record_id> --mapping config/feishu_mapping_ip.json
+python -m social_media_agent.cli ip-package --script-record-id <record_id> --mapping config/feishu_mapping_ip.json
+```
+
+The first version can write structured JSON and local image paths. The next
+version should upload generated images into Feishu attachment/image fields after
+the Feishu upload permission and field mapping are confirmed.

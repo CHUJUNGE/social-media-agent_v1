@@ -1,0 +1,155 @@
+{
+  "base": {
+    "app_token_env": "FEISHU_BASE_APP_TOKEN"
+  },
+  "tables": {
+    "materials": {
+      "table_id": "tblAnxV16zjomJ25",
+      "name": "素材表",
+      "fields": {
+        "id": "素材ID",
+        "name": "素材名称",
+        "type": "素材类型",
+        "original_file": "原始文件",
+        "parse_status": "解析状态",
+        "summary": "素材摘要",
+        "core_points": "核心观点",
+        "evidence": "关键证据",
+        "public_level": "可公开级别",
+        "error": "错误信息",
+        "updated_at": "更新时间",
+        "temporary_text": "临时文本",
+        "source_platform": "发现来源平台",
+        "source_url": "来源链接",
+        "scout_keyword": "采集关键词",
+        "heat_metric": "热度指标",
+        "collected_at": "采集时间",
+        "adoption_status": "是否采用",
+        "recommendation_reason": "推荐理由",
+        "suitable_column": "适合栏目",
+        "risk_notes": "风险提示",
+        "quality_score": "素材质量评分",
+        "topic_generation_status": "选题生成状态",
+        "topic_generated_at": "选题生成时间"
+      },
+      "status_values": {
+        "pending": "待解析",
+        "processing": "解析中",
+        "failed": "解析失败",
+        "needs_review": "需人工检查",
+        "parsed": "已解析",
+        "topic_pending": "待生成",
+        "topic_generating": "生成中",
+        "topic_generated": "已生成",
+        "topic_failed": "生成失败"
+      }
+    },
+    "topics": {
+      "table_id": "tblyjaoIC9Yszsig",
+      "name": "选题表",
+      "fields": {
+        "id": "选题ID",
+        "title": "选题名称",
+        "source": "选题来源",
+        "core_point": "核心观点",
+        "description": "选题说明",
+        "materials": "关联素材",
+        "recommended_title": "推荐标题",
+        "audience": "目标受众",
+        "content_type": "内容类型",
+        "canva_template": "Canva模板",
+        "status": "状态",
+        "result_json": "生成结果JSON",
+        "excel_url": "Excel链接",
+        "error": "错误信息",
+        "requirements": "补充要求",
+        "created_at": "生成时间",
+        "dedupe_key": "查重标识"
+      },
+      "status_values": {
+        "candidate": "候选",
+        "pending_confirm": "待确认",
+        "confirmed": "确认制作",
+        "generating": "生成中",
+        "pending_canva": "待Canva生成",
+        "pending_review": "待验收",
+        "published": "已发布",
+        "failed": "生成失败",
+        "pending_content_review": "待内容验收"
+      }
+    },
+    "templates": {
+      "table_id": "tblS3U7tWaIFLO0h",
+      "name": "模板配置表",
+      "fields": {
+        "id": "模板ID",
+        "name": "模板名称",
+        "content_type": "内容类型",
+        "canva_url": "Canva模板链接",
+        "field_config_json": "字段配置JSON",
+        "char_limit_json": "字数限制JSON",
+        "description": "模板说明",
+        "enabled": "是否启用",
+        "version": "版本"
+      }
+    },
+    "canva_export_001": {
+      "table_id": "tblly0ZEErrBUm66",
+      "name": "Canva导出表_001",
+      "fields": {
+        "topic_title": "选题名称",
+        "template_id": "模板ID",
+        "series_label": "series_label",
+        "theme_title": "theme_title",
+        "report_title": "report_title",
+        "main_headline": "main_headline",
+        "intro_text": "intro_text",
+        "section1_order": "section1_order",
+        "section1_tension": "section1_tension",
+        "section1_life_title": "section1_life_title",
+        "section1_body": "section1_body",
+        "section1_design_language": "section1_design_language",
+        "section1_scripts": "section1_scripts",
+        "section2_order": "section2_order",
+        "section2_tension": "section2_tension",
+        "section2_life_title": "section2_life_title",
+        "section2_body": "section2_body",
+        "section2_design_language": "section2_design_language",
+        "section2_scripts": "section2_scripts",
+        "section3_order": "section3_order",
+        "section3_tension": "section3_tension",
+        "section3_life_title": "section3_life_title",
+        "section3_body": "section3_body",
+        "section3_design_language": "section3_design_language",
+        "section3_scripts": "section3_scripts",
+        "source_text": "source_text",
+        "page_number": "page_number"
+      }
+    },
+    "task_logs": {
+      "table_id": "tblOnGRIihlNVnBY",
+      "name": "Agent任务日志表",
+      "fields": {
+        "task_name": "任务名称",
+        "task_type": "任务类型",
+        "status": "状态",
+        "trigger": "触发方式",
+        "lock_date": "锁定日期",
+        "started_at": "开始时间",
+        "finished_at": "结束时间",
+        "materials_created": "创建素材数",
+        "topics_created": "创建选题数",
+        "canva_rows_written": "写入Canva数",
+        "params_json": "运行参数JSON",
+        "result_json": "结果JSON",
+        "error": "错误信息"
+      },
+      "status_values": {
+        "running": "运行中",
+        "success": "成功",
+        "failed": "失败",
+        "skipped": "跳过"
+      }
+    }
+  }
+}
