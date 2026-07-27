@@ -46,7 +46,7 @@ class Settings:
             model_api_key=os.getenv("MODEL_API_KEY", ""),
             model_base_url=os.getenv("MODEL_BASE_URL", "").rstrip("/"),
             model_name=os.getenv("MODEL_NAME", ""),
-            openai_api_key=os.getenv("OPENAI_API_KEY", ""),
+            openai_api_key=os.getenv("OPENAI_API_KEY", "") or os.getenv("MODEL_API_KEY", ""),
             openai_image_base_url=os.getenv(
                 "OPENAI_IMAGE_BASE_URL", "https://api.chatanywhere.tech/v1"
             ).rstrip("/"),

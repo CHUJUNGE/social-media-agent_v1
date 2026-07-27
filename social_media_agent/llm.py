@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from social_media_agent.site_packages import ensure_user_site
@@ -76,8 +78,23 @@ def _parse_json_object(text: str) -> dict[str, Any]:
         start = stripped.find("{")
         end = stripped.rfind("}")
         if start == -1 or end == -1 or end <= start:
+            _write_json_parse_failure(text)
             raise ValueError(f"Model did not return a JSON object: {text[:500]}")
-        parsed = json.loads(stripped[start : end + 1])
+        try:
+            parsed = json.loads(stripped[start : end + 1])
+        except json.JSONDecodeError:
+            failure_path = _write_json_parse_failure(text)
+            raise ValueError(
+                f"Model returned invalid JSON. Raw response saved to {failure_path}"
+            )
     if not isinstance(parsed, dict):
         raise ValueError("Model JSON response must be an object.")
     return parsed
+
+
+def _write_json_parse_failure(text: str) -> Path:
+    errors_dir = Path("runs") / "model_errors"
+    errors_dir.mkdir(parents=True, exist_ok=True)
+    path = errors_dir / f"json_parse_failure_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
+    path.write_text(text, encoding="utf-8")
+    return path

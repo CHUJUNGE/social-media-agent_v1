@@ -17,6 +17,18 @@ from social_media_agent.integrations.feishu import (
     FeishuAuthClient,
     FeishuBaseClient,
 )
+from social_media_agent.ip_mapping import IPMapping
+from social_media_agent.image_generation import ImageGenerationError, generate_ip_page_images
+from social_media_agent.ip_workflow import (
+    build_ip_feishu_client,
+    create_ip_comic_brief,
+    create_ip_comic_script,
+    create_ip_story_seeds,
+    create_ip_xhs_packaging,
+    make_ip_skill_runner,
+    scan_ip_story_materials,
+    scan_ip_story_seeds,
+)
 from social_media_agent.mapping import FeishuMapping
 from social_media_agent.llm import ModelClient
 from social_media_agent.llm import test_model_connection
@@ -349,6 +361,132 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to Feishu field mapping JSON.",
     )
 
+    ip_scan_materials = subparsers.add_parser(
+        "ip-scan-materials",
+        help="List IP story materials waiting for story seed generation.",
+    )
+    ip_scan_materials.add_argument("--limit", type=int, default=10)
+    ip_scan_materials.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
+    ip_seed = subparsers.add_parser(
+        "ip-seed",
+        help="Generate IP story seeds from one story material and write them to Feishu.",
+    )
+    ip_seed.add_argument("--material-record-id", required=True)
+    ip_seed.add_argument("--dry-run", action="store_true")
+    ip_seed.add_argument(
+        "--update-seed-record-id",
+        default=None,
+        help="Update an existing story seed record instead of creating a new one.",
+    )
+    ip_seed.add_argument(
+        "--verbose",
+        action="store_true",
+        help="When used with --dry-run, print the Feishu row preview JSON.",
+    )
+    ip_seed.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
+    ip_scan_seeds = subparsers.add_parser(
+        "ip-scan-seeds",
+        help="List IP story seeds ready for comic script generation.",
+    )
+    ip_scan_seeds.add_argument("--limit", type=int, default=10)
+    ip_scan_seeds.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
+    ip_script = subparsers.add_parser(
+        "ip-script",
+        help="Generate an IP comic script from one story seed and write it to Feishu.",
+    )
+    ip_script.add_argument("--seed-record-id", required=True)
+    ip_script.add_argument("--dry-run", action="store_true")
+    ip_script.add_argument(
+        "--verbose",
+        action="store_true",
+        help="When used with --dry-run, print the Feishu row preview JSON.",
+    )
+    ip_script.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
+    ip_brief = subparsers.add_parser(
+        "ip-brief",
+        help="Generate IP comic page briefs from one script and write them to Feishu.",
+    )
+    ip_brief.add_argument("--script-record-id", required=True)
+    ip_brief.add_argument("--dry-run", action="store_true")
+    ip_brief.add_argument(
+        "--force",
+        action="store_true",
+        help="Regenerate the brief from the current skill and refresh existing page records.",
+    )
+    ip_brief.add_argument(
+        "--verbose",
+        action="store_true",
+        help="When used with --dry-run, print the Feishu row preview JSON.",
+    )
+    ip_brief.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
+    ip_generate_images = subparsers.add_parser(
+        "ip-generate-images",
+        help="Generate comic panel images for one IP comic page.",
+    )
+    ip_generate_images.add_argument("--page-record-id", default=None)
+    ip_generate_images.add_argument("--script-record-id", default=None)
+    ip_generate_images.add_argument("--page-number", type=int, default=None)
+    ip_generate_images.add_argument("--panel", type=int, choices=[1, 2], default=None)
+    ip_generate_images.add_argument("--force", action="store_true")
+    ip_generate_images.add_argument("--dry-run", action="store_true")
+    ip_generate_images.add_argument(
+        "--upload-to-feishu",
+        action="store_true",
+        help="Upload generated panel images to Feishu attachment fields. Requires panel image fields to be Attachment type.",
+    )
+    ip_generate_images.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
+    ip_package = subparsers.add_parser(
+        "ip-package",
+        help="Generate Xiaohongshu packaging copy for one IP comic script.",
+    )
+    ip_package.add_argument("--script-record-id", required=True)
+    ip_package.add_argument("--dry-run", action="store_true")
+    ip_package.add_argument(
+        "--include-unready",
+        action="store_true",
+        help="Use all comic pages for the script instead of only ready_for_publish pages.",
+    )
+    ip_package.add_argument(
+        "--verbose",
+        action="store_true",
+        help="When used with --dry-run, print the Feishu row preview JSON.",
+    )
+    ip_package.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
     subparsers.add_parser(
         "test-model", help="Test the configured OpenAI-compatible model API."
     )
@@ -390,9 +528,273 @@ def main(argv: list[str] | None = None) -> int:
         return _run_pipeline(args)
     if args.command == "schedule-scout":
         return _schedule_scout(args)
+    if args.command == "ip-scan-materials":
+        return _ip_scan_materials(args)
+    if args.command == "ip-seed":
+        return _ip_seed(args)
+    if args.command == "ip-scan-seeds":
+        return _ip_scan_seeds(args)
+    if args.command == "ip-script":
+        return _ip_script(args)
+    if args.command == "ip-brief":
+        return _ip_brief(args)
+    if args.command == "ip-generate-images":
+        return _ip_generate_images(args)
+    if args.command == "ip-package":
+        return _ip_package(args)
 
     parser.error(f"Unknown command: {args.command}")
     return 2
+
+
+def _ip_scan_materials(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        mapping = IPMapping.load(args.mapping)
+        client = build_ip_feishu_client(settings, mapping)
+        materials = scan_ip_story_materials(client, mapping, limit=args.limit)
+    except (ValueError, FeishuApiError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    fields = mapping.story_materials.fields
+    print(f"Found {len(materials)} IP story material(s) waiting for seed generation.")
+    for material in materials:
+        material_fields = material.get("fields", {})
+        print(
+            f"- {material.get('record_id')}: "
+            f"{_field_for_display(material_fields.get(fields['material_id']))} "
+            f"[characters={_field_for_display(material_fields.get(fields['target_characters']))}; "
+            f"scene={_field_for_display(material_fields.get(fields['setting_notes']))}]"
+        )
+    return 0
+
+
+def _ip_seed(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        if not args.dry_run:
+            settings.require_model()
+        mapping = IPMapping.load(args.mapping)
+        client = build_ip_feishu_client(settings, mapping)
+        skill_runner = make_ip_skill_runner(settings)
+        result = create_ip_story_seeds(
+            client=client,
+            mapping=mapping,
+            material_record_id=args.material_record_id,
+            skill_runner=skill_runner,
+            dry_run=args.dry_run,
+            update_seed_record_id=args.update_seed_record_id,
+        )
+    except (ValueError, FeishuApiError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    action = "Prepared" if args.dry_run else "Created"
+    print(
+        f"{action} {len(result.seed_ids)} story seed(s) "
+        f"for material {result.material_record_id}."
+    )
+    for seed_id in result.seed_ids:
+        print(f"- {seed_id}")
+    if args.dry_run and args.verbose and result.preview:
+        print(json.dumps(result.preview, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _ip_scan_seeds(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        mapping = IPMapping.load(args.mapping)
+        client = build_ip_feishu_client(settings, mapping)
+        seeds = scan_ip_story_seeds(client, mapping, limit=args.limit)
+    except (ValueError, FeishuApiError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    fields = mapping.story_seeds.fields
+    print(f"Found {len(seeds)} IP story seed(s) ready for script generation.")
+    for seed in seeds:
+        seed_fields = seed.get("fields", {})
+        print(
+            f"- {seed.get('record_id')}: "
+            f"{_field_for_display(seed_fields.get(fields['seed_title']))} "
+            f"[core={_field_for_display(seed_fields.get(fields['core_character']))}; "
+            f"structure={_field_for_display(seed_fields.get(fields['primary_structure']))}]"
+        )
+    return 0
+
+
+def _ip_script(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        mapping = IPMapping.load(args.mapping)
+        client = build_ip_feishu_client(settings, mapping)
+        skill_runner = make_ip_skill_runner(settings)
+        result = create_ip_comic_script(
+            client=client,
+            mapping=mapping,
+            seed_record_id=args.seed_record_id,
+            skill_runner=skill_runner,
+            dry_run=args.dry_run,
+        )
+    except (ValueError, FeishuApiError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    action = "Prepared" if args.dry_run else "Created"
+    print(
+        f"{action} {len(result.script_ids)} comic script(s) "
+        f"for seed {result.seed_record_id}."
+    )
+    for script_id in result.script_ids:
+        print(f"- {script_id}")
+    if args.dry_run and args.verbose and result.preview:
+        print(json.dumps(result.preview, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _ip_brief(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        mapping = IPMapping.load(args.mapping)
+        client = build_ip_feishu_client(settings, mapping)
+        skill_runner = make_ip_skill_runner(settings)
+        result = create_ip_comic_brief(
+            client=client,
+            mapping=mapping,
+            script_record_id=args.script_record_id,
+            skill_runner=skill_runner,
+            dry_run=args.dry_run,
+            force=args.force,
+        )
+    except (ValueError, FeishuApiError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    action = "Prepared" if args.dry_run else ("Refreshed" if args.force else "Created")
+    print(
+        f"{action} {len(result.page_ids)} comic page brief(s) "
+        f"for script {result.script_record_id}."
+    )
+    for page_id in result.page_ids:
+        print(f"- {page_id}")
+    if args.dry_run and args.verbose and result.preview:
+        print(json.dumps(result.preview, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _ip_generate_images(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        settings.require_image_generation()
+        mapping = IPMapping.load(args.mapping)
+        client = build_ip_feishu_client(settings, mapping)
+        page_record_ids = _resolve_ip_page_record_ids(
+            client=client,
+            mapping=mapping,
+            page_record_id=args.page_record_id,
+            script_record_id=args.script_record_id,
+            page_number=args.page_number,
+        )
+        if not page_record_ids:
+            raise ValueError(
+                "Provide --page-record-id, or provide --script-record-id with optional --page-number."
+            )
+        results = [
+            generate_ip_page_images(
+                client=client,
+                mapping=mapping,
+                settings=settings,
+                page_record_id=page_record_id,
+                panel=args.panel,
+                dry_run=args.dry_run,
+                force=args.force,
+                upload_to_feishu=args.upload_to_feishu,
+            )
+            for page_record_id in page_record_ids
+        ]
+    except (ValueError, FeishuApiError, ImageGenerationError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    action = "Prepared" if args.dry_run else "Generated"
+    total = sum(len(result.generated) for result in results)
+    print(f"{action} {total} image(s) for {len(results)} page record(s).")
+    for result in results:
+        print(f"Page {result.page_id}:")
+        for generated in result.generated:
+            label = "page" if generated.kind == "page" else f"panel {generated.panel_number}"
+            print(f"- {label}: {generated.output_path}")
+            if args.dry_run:
+                print(json.dumps(generated.response_summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _ip_package(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        mapping = IPMapping.load(args.mapping)
+        client = build_ip_feishu_client(settings, mapping)
+        skill_runner = make_ip_skill_runner(settings)
+        result = create_ip_xhs_packaging(
+            client=client,
+            mapping=mapping,
+            script_record_id=args.script_record_id,
+            skill_runner=skill_runner,
+            dry_run=args.dry_run,
+            require_ready_pages=not args.include_unready,
+        )
+    except (ValueError, FeishuApiError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    action = "Prepared" if args.dry_run else "Created/updated"
+    print(
+        f"{action} {len(result.publish_ids)} XHS publishing record(s) "
+        f"for script {result.script_record_id}."
+    )
+    for publish_id in result.publish_ids:
+        print(f"- {publish_id}")
+    if args.dry_run and args.verbose and result.preview:
+        print(json.dumps(result.preview, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _resolve_ip_page_record_ids(
+    client: FeishuBaseClient,
+    mapping: IPMapping,
+    page_record_id: str | None,
+    script_record_id: str | None,
+    page_number: int | None,
+) -> list[str]:
+    if page_record_id:
+        return [page_record_id]
+    if not script_record_id:
+        return []
+    matches: list[tuple[int, str]] = []
+    for record in client.list_records(mapping.comic_panels.table_id):
+        fields = record.get("fields", {})
+        if _field_for_display(fields.get(mapping.comic_panels.fields["source_script"])) != script_record_id:
+            continue
+        current_page = _field_for_display(fields.get(mapping.comic_panels.fields["page_number"]))
+        if page_number is not None and current_page != str(page_number):
+            continue
+        record_id = str(record.get("record_id") or record.get("id") or "")
+        if record_id:
+            try:
+                sort_key = int(current_page)
+            except ValueError:
+                sort_key = 999
+            matches.append((sort_key, record_id))
+    return [record_id for _, record_id in sorted(matches)]
 
 
 def _inspect_base(args: argparse.Namespace) -> int:

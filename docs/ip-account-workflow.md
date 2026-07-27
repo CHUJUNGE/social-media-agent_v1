@@ -20,7 +20,7 @@ Character Table + Story Material Table
   -> human approves script
   -> ip-comic-brief
   -> Comic Panels Table
-  -> gpt-image-2 image worker / human drawing
+  -> gpt-image-2 image worker with character reference images and style text
   -> Comic Panels Table image fields
   -> ip-xhs-packaging
   -> XHS Publishing Table
@@ -55,12 +55,16 @@ Logical fields:
 - `do_not_write_as`
 - `launch_priority`
 - `notes`
-- `hair`
 - `outfit_style`
 - `signature_item`
-- `common_actions`
+- `height`
 - `common_expressions`
-- `visual_recognition_points`
+- `full_body_reference_image`
+
+`full_body_reference_image` should be a Feishu attachment field. The image
+worker downloads it before calling the image API. Global visual style is provided
+as text in configuration or image-worker parameters instead of a separate Feishu
+reference table.
 
 ### Story Materials Table
 
@@ -235,14 +239,14 @@ Orchestrator input:
 
 Write-back:
 
-- create 3-5 records in Story Seeds
+- create one record in Story Seeds
+- classify `primary_structure`, `secondary_structure`, and `has_ai`
 - update Story Materials.status to `pending_seed_selection`
-- store full seed output JSON in Story Materials.seed_result_json
 
 Human action:
 
-- select one seed by setting adoption status to `adopted`
-- move it to `confirmed_for_script`
+- review the single story seed
+- move it to `confirmed_for_script` when it is ready for scripting
 
 ### 2. Comic Script Agent
 
@@ -319,17 +323,36 @@ Worker input:
 - panel 1 prompt and negative prompt
 - panel 2 prompt and negative prompt
 - character consistency notes
-- global black-and-white simple-line style
+- global observational black-and-white pen sketch / old children's-book line
+  drawing style
+- character reference attachments from the Character Table
+- style text: loose light pen lines, broken contours, natural asymmetry, minimal
+  details, small simple eyes, restrained slightly absent-minded expressions,
+  lots of white space, anthropomorphic animal characters with human clothing,
+  not overly cute
+- background rule: use only story-relevant background cues, such as a simple
+  computer desk, laptop, whiteboard corner, or screen rectangle; do not draw a
+  full office unless the location is important to the plot
+- strict character identity rule: match the uploaded full-body reference image
+  exactly for animal head structure, face shape, body proportion, signature
+  item, and core identity; clothing and non-signature accessories may change
+  when the story scene requires it
 
 API behavior:
 
-- use the OpenAI-compatible image generation endpoint:
+- prefer the OpenAI-compatible image edit/reference endpoint when reference
+  images are available:
+  `POST {OPENAI_IMAGE_BASE_URL}/images/edits`
+- use the image generation endpoint only as fallback when there are no reference
+  images:
   `POST {OPENAI_IMAGE_BASE_URL}/images/generations`
 - pass `model = OPENAI_IMAGE_MODEL`
 - pass `prompt` from the Comic Panels table prompt field
 - pass `n = 1`
 - pass one panel prompt per request in the first implementation
 - request one image at a time so failed panels can be retried cleanly
+- download Feishu character reference attachments to a task-local directory
+  before the API call
 - store returned image bytes/base64 as local files before Feishu write-back
 - use optional output parameters, such as `size` and `quality`, only after the
   provider confirms support for `gpt-image-2`

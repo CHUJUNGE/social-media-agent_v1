@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -180,6 +181,26 @@ class FeishuBaseClient:
             raise FeishuApiError(f"Could not download attachment: {exc.reason}") from exc
         return path
 
+    def upload_bitable_file(self, file_path: str | Path, file_name: str | None = None) -> str:
+        path = Path(file_path)
+        if not path.exists():
+            raise FeishuApiError(f"File does not exist: {path}")
+        data = self._request_multipart(
+            "POST",
+            "/drive/v1/medias/upload_all",
+            fields={
+                "file_name": file_name or path.name,
+                "parent_type": "bitable_file",
+                "parent_node": self.app_token,
+                "size": str(path.stat().st_size),
+            },
+            files={"file": path},
+        )
+        file_token = data.get("data", {}).get("file_token")
+        if not file_token:
+            raise FeishuApiError(f"Upload returned no file_token: {data}")
+        return str(file_token)
+
     def inspect_schema(self, include_views: bool = True) -> dict[str, Any]:
         tables = []
         for table in self.list_tables():
@@ -235,6 +256,47 @@ class FeishuBaseClient:
             headers={
                 "Authorization": f"Bearer {self.tenant_access_token}",
                 "Content-Type": "application/json; charset=utf-8",
+            },
+        )
+        return _send_json_request(request)
+
+    def _request_multipart(
+        self,
+        method: str,
+        path: str,
+        fields: dict[str, str],
+        files: dict[str, Path],
+    ) -> dict[str, Any]:
+        boundary = "----codex-feishu-boundary"
+        chunks: list[bytes] = []
+        for key, value in fields.items():
+            chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+            chunks.append(
+                f'Content-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode(
+                    "utf-8"
+                )
+            )
+        for key, file_path in files.items():
+            mime_type = mimetypes.guess_type(str(file_path))[0] or "application/octet-stream"
+            chunks.append(f"--{boundary}\r\n".encode("utf-8"))
+            chunks.append(
+                (
+                    f'Content-Disposition: form-data; name="{key}"; '
+                    f'filename="{file_path.name}"\r\n'
+                    f"Content-Type: {mime_type}\r\n\r\n"
+                ).encode("utf-8")
+            )
+            chunks.append(file_path.read_bytes())
+            chunks.append(b"\r\n")
+        chunks.append(f"--{boundary}--\r\n".encode("utf-8"))
+
+        request = urllib.request.Request(
+            f"{self.api_base_url}{path}",
+            data=b"".join(chunks),
+            method=method,
+            headers={
+                "Authorization": f"Bearer {self.tenant_access_token}",
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
             },
         )
         return _send_json_request(request)

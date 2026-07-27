@@ -74,7 +74,7 @@ class SkillRunner:
             max_tokens=5000,
         )
         _require_dict(result, "material_update")
-        _require_list(result, "story_seeds")
+        _require_dict(result, "story_seed")
         return result
 
     def run_ip_comic_script(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -110,7 +110,7 @@ class SkillRunner:
         result = self.model_client.complete_json(
             system=system,
             user=_json_payload(payload),
-            max_tokens=9000,
+            max_tokens=16000,
         )
         _require_list(result, "character_consistency")
         _require_list(result, "pages")
@@ -142,6 +142,8 @@ class SkillRunner:
         parts = [
             "You are running a local Codex skill for a production workflow.",
             "Follow the skill exactly. Return JSON only. Do not wrap JSON in Markdown.",
+            "Return strict parseable JSON. Inside string values, never use straight double quote characters; use Chinese corner quotes or book-title brackets instead.",
+            "Escape any character that would break JSON.",
             _read_text(skill_dir / "SKILL.md"),
         ]
         for reference in references:
