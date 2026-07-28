@@ -243,3 +243,70 @@ python -m social_media_agent.cli write-scan --limit 10
 The current Feishu write-back does not create a local Excel file and does not
 upload attachments. Canva can use the rows in `Canva导出表_001` as the export
 source.
+## Status Machine And Local Orchestrator
+
+Print and validate the official-account status machine:
+
+```bash
+python -m social_media_agent.cli official-status-machine
+```
+
+Current lifecycle:
+
+```text
+Materials parse status: 待解析 -> 解析中 -> 已解析
+Materials parse status: 解析中 -> 解析失败
+Materials topic-generation status: 待生成 -> 生成中 -> 已生成
+Materials topic-generation status: 生成中 -> 生成失败
+Topics status: 候选 -> 待确认 -> 确认制作
+Topics status: 确认制作 -> 生成中 -> 待Canva生成
+Topics status: 生成中 -> 生成失败
+Topics status: 待Canva生成 -> 待验收 -> 已发布
+```
+
+Ask the local orchestrator what one material should do next:
+
+```bash
+python -m social_media_agent.cli official-next --material-record-id <record_id>
+```
+
+Ask what one topic should do next:
+
+```bash
+python -m social_media_agent.cli official-next --topic-record-id <record_id>
+```
+
+By default these commands only print the plan. Add `--execute` to run exactly
+one next step:
+
+```bash
+python -m social_media_agent.cli official-next --material-record-id <record_id> --execute
+python -m social_media_agent.cli official-next --topic-record-id <record_id> --execute
+```
+
+`official-next` is deliberately narrower than `run-pipeline`: it handles one
+record and one next step, which is the shape needed later for webhook-triggered
+automation.
+
+For local batch orchestration across official-account and IP workflows, use:
+
+```bash
+python -m social_media_agent.cli next-batch --scope all --limit 5
+```
+
+This is read-only by default. Add `--execute` to run the planned actions:
+
+```bash
+python -m social_media_agent.cli next-batch --scope official --limit 3 --execute
+python -m social_media_agent.cli next-batch --scope ip --limit 1 --execute
+```
+
+This command is the intended local core for the later FastAPI webhook or
+scheduled trigger layer.
+
+Idempotency rule:
+
+- writing a topic to the Canva export table stores `canva_export_record_id` in
+  the topic `result_json`
+- rerunning `write-topic` or `official-next --topic-record-id ... --execute`
+  updates that existing Canva export row instead of creating a duplicate row

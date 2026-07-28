@@ -49,8 +49,18 @@ class ModelClient:
     def complete_json(
         self, system: str, user: str, max_tokens: int = 4000
     ) -> dict[str, Any]:
-        text = self.complete_text(system=system, user=user, max_tokens=max_tokens)
-        return _parse_json_object(text)
+        attempts = 3
+        last_error: ValueError | None = None
+        for attempt in range(1, attempts + 1):
+            prompt = user
+            if attempt > 1:
+                prompt = _json_retry_user_prompt(user, last_error)
+            text = self.complete_text(system=system, user=prompt, max_tokens=max_tokens)
+            try:
+                return _parse_json_object(text, write_failure=attempt == attempts)
+            except ValueError as exc:
+                last_error = exc
+        raise last_error or ValueError("Model did not return a JSON object.")
 
 
 def test_model_connection(settings: Settings) -> str:
@@ -62,7 +72,7 @@ def test_model_connection(settings: Settings) -> str:
     )
 
 
-def _parse_json_object(text: str) -> dict[str, Any]:
+def _parse_json_object(text: str, *, write_failure: bool = True) -> dict[str, Any]:
     stripped = text.strip()
     if stripped.startswith("```"):
         lines = stripped.splitlines()
@@ -78,18 +88,33 @@ def _parse_json_object(text: str) -> dict[str, Any]:
         start = stripped.find("{")
         end = stripped.rfind("}")
         if start == -1 or end == -1 or end <= start:
-            _write_json_parse_failure(text)
+            if write_failure:
+                _write_json_parse_failure(text)
             raise ValueError(f"Model did not return a JSON object: {text[:500]}")
         try:
             parsed = json.loads(stripped[start : end + 1])
         except json.JSONDecodeError:
-            failure_path = _write_json_parse_failure(text)
-            raise ValueError(
-                f"Model returned invalid JSON. Raw response saved to {failure_path}"
-            )
+            if write_failure:
+                failure_path = _write_json_parse_failure(text)
+                raise ValueError(
+                    f"Model returned invalid JSON. Raw response saved to {failure_path}"
+                )
+            raise ValueError("Model returned invalid JSON.")
     if not isinstance(parsed, dict):
         raise ValueError("Model JSON response must be an object.")
     return parsed
+
+
+def _json_retry_user_prompt(user: str, last_error: ValueError | None) -> str:
+    reason = str(last_error) if last_error else "The previous response was invalid."
+    return "\n\n".join(
+        [
+            user,
+            "上一轮模型输出不是可解析的 JSON 对象。",
+            f"错误信息：{reason[:500]}",
+            "请重新生成。只返回一个严格合法的 JSON object，不要 Markdown，不要解释，不要前后缀文本。",
+        ]
+    )
 
 
 def _write_json_parse_failure(text: str) -> Path:

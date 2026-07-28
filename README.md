@@ -78,7 +78,7 @@ python -m social_media_agent.cli ip-generate-images --page-record-id <record_id>
 python -m social_media_agent.cli ip-package --script-record-id <record_id>
 ```
 
-当前状态：已经推进到故事种子、脚本、分镜、本地整页图片生成、飞书附件回写和小红书发布包装；`ip-generate-images --upload-to-feishu` 默认生成一张完整小红书页面图，页面内包含上下两个画面，并上传到漫画分镜表的 `页面图片附件` 字段。`--panel 1/2` 只保留为单格调试路径，不作为正式产物路径。`ip-package` 会调用 `ip-xhs-packaging` Skill，并把标题、正文、话题、封面文案和发布注意事项写入小红书发布表。默认只使用 `ready_for_publish` 页面；调试时可以加 `--include-unready` 使用未完成图片的页面并生成风险提示。
+当前状态：已经推进到故事种子、脚本、分镜、本地整页图片生成、飞书附件回写和小红书发布包装；`ip-generate-images --upload-to-feishu` 默认生成一张完整小红书页面图，页面内包含上下两个画面，并上传到漫画分镜表的 `页面图片附件` 字段。`--panel 1/2` 只保留为单格调试路径，不作为正式产物路径。`ip-package` 会调用 `ip-xhs-packaging` Skill，并把标题、正文、话题和发布注意事项写入小红书发布表。默认只使用 `ready_for_publish` 页面；调试时可以加 `--include-unready` 使用未完成图片的页面并生成风险提示。
 
 ## 代码框架
 
@@ -219,11 +219,18 @@ python -m social_media_agent.cli test-model
 python -m social_media_agent.cli inspect-base
 ```
 
+运行本地自动化测试：
+
+```bash
+python -m unittest discover -s tests
+```
+
 ## 当前优先级
 
-1. 给官方账号和 IP 账号各加一组最小自动化测试。
-2. 整理并提交当前未提交改动。
-3. 之后进入 FastAPI、后台任务执行器和云部署阶段；Redis/Postgres 等队列和数据库组件先暂缓。
+1. 先把官方账号和 IP 账号现有链路做稳：状态机、幂等写回、重复触发保护、最小自动化测试。
+2. 继续优化 IP 漫画 prompt 和小红书包装 skill，但每次改动都要能被本地测试和 `next-batch` 计划模式兜住。
+3. 整理并提交当前未提交改动。
+4. FastAPI、后台任务执行器和云部署阶段暂缓；等前面链路稳定后再进入。Redis/Postgres 继续暂缓。
 
 ## 文档整理建议
 

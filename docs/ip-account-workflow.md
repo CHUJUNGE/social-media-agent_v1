@@ -22,6 +22,7 @@ Character Table + Story Material Table
   -> Comic Panels Table
   -> gpt-image-2 image worker with character reference images and style text
   -> Comic Panels Table image fields
+  -> human marks every page in the script ready for publish
   -> ip-xhs-packaging
   -> XHS Publishing Table
 ```
@@ -172,16 +173,16 @@ Logical fields:
 - `page_number`
 - `page_purpose`
 - `page_text`
+- `page_prompt`
+- `page_negative_prompt`
+- `page_image`
+- `page_image_local_path`
 - `panel_1_description`
 - `panel_1_prompt`
 - `panel_1_negative_prompt`
-- `panel_1_image`
-- `panel_1_image_local_path`
 - `panel_2_description`
 - `panel_2_prompt`
 - `panel_2_negative_prompt`
-- `panel_2_image`
-- `panel_2_image_local_path`
 - `dialogue_or_caption`
 - `layout_notes`
 - `character_consistency`
@@ -207,7 +208,6 @@ Logical fields:
 - `source_pages`
 - `title_options`
 - `recommended_title`
-- `cover_text`
 - `post_body`
 - `hashtags`
 - `publishing_notes`
@@ -320,8 +320,8 @@ OPENAI_IMAGE_MODEL = gpt-image-2
 Worker input:
 
 - one Comic Panels page record
-- panel 1 prompt and negative prompt
-- panel 2 prompt and negative prompt
+- page prompt and page negative prompt
+- panel 1 and panel 2 prompts as fallback/debug context
 - character consistency notes
 - global observational black-and-white pen sketch / old children's-book line
   drawing style
@@ -347,10 +347,9 @@ API behavior:
   images:
   `POST {OPENAI_IMAGE_BASE_URL}/images/generations`
 - pass `model = OPENAI_IMAGE_MODEL`
-- pass `prompt` from the Comic Panels table prompt field
+- pass `prompt` from the Comic Panels page-level prompt field
 - pass `n = 1`
-- pass one panel prompt per request in the first implementation
-- request one image at a time so failed panels can be retried cleanly
+- request one page image at a time so failed pages can be retried cleanly
 - download Feishu character reference attachments to a task-local directory
   before the API call
 - store returned image bytes/base64 as local files before Feishu write-back
@@ -359,8 +358,8 @@ API behavior:
 
 Write-back:
 
-- generate one image per panel, or one combined page image if the production
-  choice later changes to page-level generation
+- generate one complete 3:4 Xiaohongshu page image per Comic Panels record
+  with exactly two panels inside the same image
 - save raw image files under `IMAGE_OUTPUT_DIR`
 - write local image paths to Comic Panels
 - upload images to Feishu attachment/image fields when Feishu upload support is enabled
@@ -379,7 +378,7 @@ Retry rule:
 Trigger:
 
 ```text
-Comic Panels.status = ready_for_publish
+All Comic Panels records for the same script have status = ready_for_publish
 ```
 
 Orchestrator input:
@@ -391,7 +390,31 @@ Orchestrator input:
 
 Write-back:
 
-- create one XHS Publishing record
+- create or update one XHS Publishing record for the whole script
+- never create one publishing record per page
+- write title options, recommended title, short human-feeling post body,
+  hashtags, publishing notes, risk notes
+
+Body rule:
+
+- the images carry the story
+- the post body should add a short human reaction or aftertaste, not retell the
+  comic page by page
+
+## Status Machine
+
+```text
+Story Materials: 待分析 -> 已生成种子
+Story Seeds: 可写脚本 -> 待审核
+Scripts: 确认生成漫画 -> 待生成图片
+Comic Panels: 待生成图片 -> 图片生成中 -> 待人工修图
+Comic Panels: 待人工修图 -> 待发布
+XHS Publishing: 待包装 -> 待审核 -> 可发布 -> 已发布
+```
+
+Packaging is gated at the script level: when one page becomes `待发布`, the
+orchestrator must check every page with the same `关联脚本`. It starts packaging
+only after all of them are `待发布`.
 
 ## First Implementation Slice
 
@@ -404,6 +427,41 @@ python -m social_media_agent.cli ip-brief --script-record-id <record_id> --mappi
 python -m social_media_agent.cli ip-generate-images --script-record-id <record_id> --mapping config/feishu_mapping_ip.json
 python -m social_media_agent.cli ip-package --script-record-id <record_id> --mapping config/feishu_mapping_ip.json
 ```
+
+Use the local orchestrator when you want the system to decide the next step for
+one script:
+
+```bash
+python -m social_media_agent.cli ip-next --script-record-id <record_id>
+```
+
+By default it only prints the plan. Add `--execute` to run exactly one next step:
+
+```bash
+python -m social_media_agent.cli ip-next --script-record-id <record_id> --execute
+```
+
+For image generation, add `--upload-to-feishu` when the generated page image
+should be written back to the Feishu attachment field:
+
+```bash
+python -m social_media_agent.cli ip-next --script-record-id <record_id> --execute --upload-to-feishu
+```
+
+For local batch orchestration, use:
+
+```bash
+python -m social_media_agent.cli next-batch --scope ip --limit 3
+```
+
+This only prints the planned actions by default. Add `--execute` to run them:
+
+```bash
+python -m social_media_agent.cli next-batch --scope ip --limit 1 --execute
+```
+
+If an XHS publishing record already exists for a script, the orchestrator waits
+for human review/publish instead of repeatedly packaging the same post.
 
 The first version can write structured JSON and local image paths. The next
 version should upload generated images into Feishu attachment/image fields after

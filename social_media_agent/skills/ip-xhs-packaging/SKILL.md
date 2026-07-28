@@ -1,6 +1,6 @@
 ---
 name: ip-xhs-packaging
-description: Create Xiaohongshu title options, post copy, hashtags, and cover text from an approved IP comic script and generated comic page records.
+description: Create Xiaohongshu title options, post copy, hashtags, and publishing notes from an approved IP comic script and generated comic page records.
 ---
 
 # IP XHS Packaging Skill
@@ -35,7 +35,6 @@ Return JSON only:
 {
   "title_options": ["string"],
   "recommended_title": "string",
-  "cover_text": "string",
   "post_body": "string",
   "hashtags": ["string"],
   "publishing_notes": ["string"],
@@ -50,12 +49,11 @@ Return JSON only:
   conflicts with bundled reference notes.
 - Treat all `comic_pages` as one complete multi-image Xiaohongshu post. Do not
   create separate titles, cover copy, or post bodies for individual pages.
-- Base the title, cover text, and post body on the whole story arc across all
-  ready pages: opening hook, middle explanation or turn, and ending beat.
+- Base the title and post body on the whole story arc across all ready pages:
+  opening hook, middle explanation or turn, and ending beat.
 - Return 5-8 title options.
 - Titles should fit Xiaohongshu browsing behavior without becoming clickbait.
 - The recommended title must match the actual comic content.
-- Keep `cover_text` short enough for image cover use.
 - Use hashtags that describe content, character, mood, or genre.
 - Mention AI, insight, startup, or workplace only when the comic actually
   foregrounds those elements.
@@ -97,14 +95,10 @@ Title quality rules:
 - Pick `recommended_title` from the options because it best matches the story,
   not because it sounds the loudest.
 
-## Cover And Body
+## Title And Body
 
-`cover_text`, `recommended_title`, and `post_body` must work together:
+`recommended_title` and `post_body` must work together:
 
-- Do not repeat the title as cover text. The cover text should be shorter and
-  more visual, usually a question, a quoted line, or the central confusion.
-- The cover text should match the first page or the strongest visual page. If a
-  later page has the clearest visual metaphor, mention that in `publishing_notes`.
 - The first paragraph of `post_body` must stand alone. Do not assume the reader
   has carefully read the title.
 - Do not open by explaining the brand, the company, or the product. Open from the
@@ -140,9 +134,9 @@ Body style rules:
 
 ## Publishing Notes And Risks
 
-- `publishing_notes` should tell the editor which page works best as the cover,
-  which title mechanism is recommended, and whether any visual page must be
-  checked before publishing.
+- `publishing_notes` should tell the editor which page works best as the first
+  image, which title mechanism is recommended, and whether any visual page must
+  be checked before publishing.
 - `risk_notes` should flag unsupported claims, over-marketing tone, title/body
   mismatch, sensitive wording, or a title that gives away the entire joke.
 - If `comic_pages` is empty or clearly incomplete, return a risk note instead of

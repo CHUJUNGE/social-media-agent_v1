@@ -521,7 +521,7 @@ def _ip_packaging_payload(
         "comic_pages": [_comic_page_payload(mapping, record) for record in page_records],
         "characters": _ip_character_payloads(client, mapping),
         "target_audience": "Xiaohongshu readers who like soft workplace comics, AI/product startup stories, and character-driven daily moments.",
-        "publishing_goal": "Help a human editor publish one complete IP comic post with clear title options, cover text, post body, hashtags, and review notes.",
+        "publishing_goal": "Help a human editor publish one complete IP comic post with clear title options, concise human-feeling post body, hashtags, and review notes.",
         "forbidden_words": [],
         "recent_titles": _recent_xhs_titles(client, mapping),
     }
@@ -726,7 +726,6 @@ def _xhs_publishing_fields(
         mapping.xhs_publishing.fields["recommended_title"]: _field_text(
             packaging.get("recommended_title")
         ),
-        mapping.xhs_publishing.fields["cover_text"]: _field_text(packaging.get("cover_text")),
         mapping.xhs_publishing.fields["post_body"]: _field_text(packaging.get("post_body")),
         mapping.xhs_publishing.fields["hashtags"]: " ".join(
             _as_text_list(packaging.get("hashtags"))

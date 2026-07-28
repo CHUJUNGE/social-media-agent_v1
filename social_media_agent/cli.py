@@ -19,6 +19,11 @@ from social_media_agent.integrations.feishu import (
 )
 from social_media_agent.ip_mapping import IPMapping
 from social_media_agent.image_generation import ImageGenerationError, generate_ip_page_images
+from social_media_agent.ip_orchestrator import (
+    plan_ip_script_pipeline,
+    run_ip_script_pipeline_next,
+)
+from social_media_agent.ip_state import format_ip_status_machine, validate_ip_status_machine
 from social_media_agent.ip_workflow import (
     build_ip_feishu_client,
     create_ip_comic_brief,
@@ -32,6 +37,16 @@ from social_media_agent.ip_workflow import (
 from social_media_agent.mapping import FeishuMapping
 from social_media_agent.llm import ModelClient
 from social_media_agent.llm import test_model_connection
+from social_media_agent.official_orchestrator import (
+    plan_official_material_next,
+    plan_official_topic_next,
+    run_official_material_next,
+    run_official_topic_next,
+)
+from social_media_agent.official_state import (
+    format_official_status_machine,
+    validate_official_status_machine,
+)
 from social_media_agent.scout import scout_materials_to_feishu
 from social_media_agent.skill_runner import SkillRunner
 from social_media_agent.task_log import ensure_task_log_table, task_log_store
@@ -487,6 +502,102 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to IP Feishu field mapping JSON.",
     )
 
+    ip_status_machine = subparsers.add_parser(
+        "ip-status-machine",
+        help="Print and validate the IP workflow status machine.",
+    )
+    ip_status_machine.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
+    ip_next = subparsers.add_parser(
+        "ip-next",
+        help="Plan or execute the next IP pipeline step for one script.",
+    )
+    ip_next.add_argument("--script-record-id", required=True)
+    ip_next.add_argument(
+        "--execute",
+        action="store_true",
+        help="Execute the next step. Without this flag, only prints the plan.",
+    )
+    ip_next.add_argument(
+        "--upload-to-feishu",
+        action="store_true",
+        help="When executing image generation, upload generated images to Feishu.",
+    )
+    ip_next.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
+    official_status_machine = subparsers.add_parser(
+        "official-status-machine",
+        help="Print and validate the official-account workflow status machine.",
+    )
+    official_status_machine.add_argument(
+        "--mapping",
+        default="config/feishu_mapping.example.json",
+        help="Path to official-account Feishu field mapping JSON.",
+    )
+
+    official_next = subparsers.add_parser(
+        "official-next",
+        help="Plan or execute the next official-account pipeline step.",
+    )
+    official_target = official_next.add_mutually_exclusive_group(required=True)
+    official_target.add_argument("--material-record-id")
+    official_target.add_argument("--topic-record-id")
+    official_next.add_argument(
+        "--execute",
+        action="store_true",
+        help="Execute the next step. Without this flag, only prints the plan.",
+    )
+    official_next.add_argument(
+        "--mapping",
+        default="config/feishu_mapping.example.json",
+        help="Path to official-account Feishu field mapping JSON.",
+    )
+
+    next_batch = subparsers.add_parser(
+        "next-batch",
+        help="Plan or execute one bounded batch across official-account and IP workflows.",
+    )
+    next_batch.add_argument(
+        "--scope",
+        choices=["all", "official", "ip"],
+        default="all",
+        help="Workflow scope to scan.",
+    )
+    next_batch.add_argument(
+        "--limit",
+        type=int,
+        default=5,
+        help="Maximum executable actions to plan or run.",
+    )
+    next_batch.add_argument(
+        "--execute",
+        action="store_true",
+        help="Execute planned actions. Without this flag, only prints the plan.",
+    )
+    next_batch.add_argument(
+        "--upload-to-feishu",
+        action="store_true",
+        help="When executing IP image generation, upload generated images to Feishu.",
+    )
+    next_batch.add_argument(
+        "--official-mapping",
+        default="config/feishu_mapping.example.json",
+        help="Path to official-account Feishu field mapping JSON.",
+    )
+    next_batch.add_argument(
+        "--ip-mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
     subparsers.add_parser(
         "test-model", help="Test the configured OpenAI-compatible model API."
     )
@@ -542,6 +653,16 @@ def main(argv: list[str] | None = None) -> int:
         return _ip_generate_images(args)
     if args.command == "ip-package":
         return _ip_package(args)
+    if args.command == "ip-status-machine":
+        return _ip_status_machine(args)
+    if args.command == "ip-next":
+        return _ip_next(args)
+    if args.command == "official-status-machine":
+        return _official_status_machine(args)
+    if args.command == "official-next":
+        return _official_next(args)
+    if args.command == "next-batch":
+        return _next_batch(args)
 
     parser.error(f"Unknown command: {args.command}")
     return 2
@@ -795,6 +916,387 @@ def _resolve_ip_page_record_ids(
                 sort_key = 999
             matches.append((sort_key, record_id))
     return [record_id for _, record_id in sorted(matches)]
+
+
+def _ip_status_machine(args: argparse.Namespace) -> int:
+    try:
+        mapping = IPMapping.load(args.mapping)
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        return 1
+    print(format_ip_status_machine(mapping))
+    problems = validate_ip_status_machine(mapping)
+    if problems:
+        print("Status mapping problems:")
+        for problem in problems:
+            print(f"- {problem}")
+        return 1
+    print("Status mapping OK.")
+    return 0
+
+
+def _ip_next(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        if args.execute:
+            settings.require_model()
+            if args.upload_to_feishu:
+                settings.require_image_generation()
+            mapping = IPMapping.load(args.mapping)
+            client = build_ip_feishu_client(settings, mapping)
+            result = run_ip_script_pipeline_next(
+                client=client,
+                mapping=mapping,
+                settings=settings,
+                script_record_id=args.script_record_id,
+                upload_to_feishu=args.upload_to_feishu,
+            )
+        else:
+            mapping = IPMapping.load(args.mapping)
+            client = build_ip_feishu_client(settings, mapping)
+            result = plan_ip_script_pipeline(
+                client=client,
+                mapping=mapping,
+                script_record_id=args.script_record_id,
+            )
+    except (ValueError, FeishuApiError, ImageGenerationError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    mode = "Executed" if result.executed else "Planned"
+    print(f"{mode} next IP step for script {result.script_record_id}.")
+    print(f"Action: {result.action}")
+    print(f"Reason: {result.reason}")
+    if result.page_count:
+        print(f"Pages: {result.ready_page_count}/{result.page_count} ready")
+    if result.pending_image_page_ids:
+        print("Pending image page records:")
+        for page_record_id in result.pending_image_page_ids:
+            print(f"- {page_record_id}")
+    if result.result_ids:
+        print("Result ids:")
+        for result_id in result.result_ids:
+            print(f"- {result_id}")
+    return 0
+
+
+def _official_status_machine(args: argparse.Namespace) -> int:
+    try:
+        mapping = FeishuMapping.load(args.mapping)
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        return 1
+    print(format_official_status_machine(mapping))
+    problems = validate_official_status_machine(mapping)
+    if problems:
+        print("Status mapping problems:")
+        for problem in problems:
+            print(f"- {problem}")
+        return 1
+    print("Status mapping OK.")
+    return 0
+
+
+def _official_next(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        mapping = FeishuMapping.load(args.mapping)
+        client = build_feishu_client(settings)
+        if args.material_record_id:
+            plan = plan_official_material_next(
+                client=client,
+                mapping=mapping,
+                material_record_id=args.material_record_id,
+            )
+            if args.execute and plan.action == "create-candidates":
+                settings.require_model()
+            result = (
+                run_official_material_next(
+                    client=client,
+                    mapping=mapping,
+                    settings=settings,
+                    material_record_id=args.material_record_id,
+                )
+                if args.execute
+                else plan
+            )
+        else:
+            plan = plan_official_topic_next(
+                client=client,
+                mapping=mapping,
+                topic_record_id=args.topic_record_id,
+            )
+            if args.execute and plan.action == "write-topic":
+                settings.require_model()
+            result = (
+                run_official_topic_next(
+                    client=client,
+                    mapping=mapping,
+                    settings=settings,
+                    topic_record_id=args.topic_record_id,
+                )
+                if args.execute
+                else plan
+            )
+    except (ValueError, FeishuApiError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    mode = "Executed" if result.executed else "Planned"
+    print(f"{mode} next official-account step for {result.target_kind} {result.record_id}.")
+    print(f"Action: {result.action}")
+    print(f"Reason: {result.reason}")
+    if result.result_ids:
+        print("Result ids:")
+        for result_id in result.result_ids:
+            print(f"- {result_id}")
+    return 0
+
+
+def _next_batch(args: argparse.Namespace) -> int:
+    if args.limit < 1:
+        print("Error: --limit must be at least 1.")
+        return 2
+    settings = Settings.load()
+    plans: list[dict[str, str]] = []
+    failures: list[tuple[str, str]] = []
+
+    try:
+        settings.require_feishu()
+        if args.execute:
+            settings.require_model()
+            if args.upload_to_feishu:
+                settings.require_image_generation()
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    if args.scope in {"all", "official"}:
+        try:
+            plans.extend(
+                _collect_official_batch_plans(
+                    settings=settings,
+                    mapping_path=args.official_mapping,
+                    limit=args.limit - len(plans),
+                )
+            )
+        except (ValueError, FeishuApiError) as exc:
+            failures.append(("official", str(exc)))
+
+    if args.scope in {"all", "ip"} and len(plans) < args.limit:
+        try:
+            plans.extend(
+                _collect_ip_batch_plans(
+                    settings=settings,
+                    mapping_path=args.ip_mapping,
+                    limit=args.limit - len(plans),
+                )
+            )
+        except (ValueError, FeishuApiError) as exc:
+            failures.append(("ip", str(exc)))
+
+    mode = "Executing" if args.execute else "Planning"
+    print(f"{mode} next batch: scope={args.scope}, limit={args.limit}")
+    if not plans:
+        print("No executable actions found.")
+        _print_failures(failures)
+        return 1 if failures else 0
+
+    if not args.execute:
+        for index, plan in enumerate(plans, start=1):
+            print(
+                f"{index}. {plan['scope']} {plan['target_kind']} {plan['record_id']}: "
+                f"{plan['action']} - {plan['reason']}"
+            )
+        _print_failures(failures)
+        return 1 if failures else 0
+
+    for plan in plans:
+        try:
+            executed = _execute_batch_plan(
+                settings=settings,
+                plan=plan,
+                official_mapping_path=args.official_mapping,
+                ip_mapping_path=args.ip_mapping,
+                upload_to_feishu=args.upload_to_feishu,
+            )
+        except (ValueError, FeishuApiError, ImageGenerationError) as exc:
+            failures.append((f"{plan['scope']}:{plan['record_id']}", str(exc)))
+            continue
+        result_ids = ", ".join(executed.get("result_ids", [])) or "<none>"
+        print(
+            f"- OK {executed['scope']} {executed['target_kind']} "
+            f"{executed['record_id']}: {executed['action']}; result_ids={result_ids}"
+        )
+
+    _print_failures(failures)
+    return 1 if failures else 0
+
+
+def _collect_official_batch_plans(
+    settings: Settings, mapping_path: str, limit: int
+) -> list[dict[str, str]]:
+    if limit <= 0:
+        return []
+    mapping = FeishuMapping.load(mapping_path)
+    client = build_feishu_client(settings)
+    plans: list[dict[str, str]] = []
+
+    for record in client.list_records(mapping.materials.table_id):
+        record_id = _record_id(record)
+        if not record_id:
+            continue
+        plan = plan_official_material_next(client, mapping, record_id)
+        if plan.action == "wait":
+            continue
+        plans.append(_official_plan_dict(plan))
+        if len(plans) >= limit:
+            return plans
+
+    for record in client.list_records(mapping.topics.table_id):
+        record_id = _record_id(record)
+        if not record_id:
+            continue
+        plan = plan_official_topic_next(client, mapping, record_id)
+        if plan.action == "wait":
+            continue
+        plans.append(_official_plan_dict(plan))
+        if len(plans) >= limit:
+            return plans
+
+    return plans
+
+
+def _collect_ip_batch_plans(
+    settings: Settings, mapping_path: str, limit: int
+) -> list[dict[str, str]]:
+    if limit <= 0:
+        return []
+    mapping = IPMapping.load(mapping_path)
+    client = build_ip_feishu_client(settings, mapping)
+    plans: list[dict[str, str]] = []
+
+    for record in scan_ip_story_materials(client, mapping, limit=limit):
+        record_id = _record_id(record)
+        if not record_id:
+            continue
+        plans.append(
+            {
+                "scope": "ip",
+                "target_kind": "material",
+                "record_id": record_id,
+                "action": "seed",
+                "reason": "Story material is waiting for seed generation.",
+            }
+        )
+        if len(plans) >= limit:
+            return plans
+
+    remaining = limit - len(plans)
+    for record in scan_ip_story_seeds(client, mapping, limit=remaining):
+        record_id = _record_id(record)
+        if not record_id:
+            continue
+        plans.append(
+            {
+                "scope": "ip",
+                "target_kind": "seed",
+                "record_id": record_id,
+                "action": "script",
+                "reason": "Story seed is confirmed for script generation.",
+            }
+        )
+        if len(plans) >= limit:
+            return plans
+
+    for record in client.list_records(mapping.scripts.table_id):
+        record_id = _record_id(record)
+        if not record_id:
+            continue
+        plan = plan_ip_script_pipeline(client, mapping, record_id)
+        if plan.action == "wait":
+            continue
+        plans.append(
+            {
+                "scope": "ip",
+                "target_kind": "script",
+                "record_id": record_id,
+                "action": plan.action,
+                "reason": plan.reason,
+            }
+        )
+        if len(plans) >= limit:
+            return plans
+
+    return plans
+
+
+def _execute_batch_plan(
+    settings: Settings,
+    plan: dict[str, str],
+    official_mapping_path: str,
+    ip_mapping_path: str,
+    upload_to_feishu: bool,
+) -> dict[str, Any]:
+    if plan["scope"] == "official":
+        mapping = FeishuMapping.load(official_mapping_path)
+        client = build_feishu_client(settings)
+        if plan["target_kind"] == "material":
+            result = run_official_material_next(
+                client=client,
+                mapping=mapping,
+                settings=settings,
+                material_record_id=plan["record_id"],
+            )
+        else:
+            result = run_official_topic_next(
+                client=client,
+                mapping=mapping,
+                settings=settings,
+                topic_record_id=plan["record_id"],
+            )
+        return {**plan, "result_ids": list(result.result_ids)}
+
+    mapping = IPMapping.load(ip_mapping_path)
+    client = build_ip_feishu_client(settings, mapping)
+    skill_runner = make_ip_skill_runner(settings)
+    if plan["target_kind"] == "material":
+        result = create_ip_story_seeds(
+            client=client,
+            mapping=mapping,
+            material_record_id=plan["record_id"],
+            skill_runner=skill_runner,
+        )
+        return {**plan, "result_ids": result.seed_ids}
+    if plan["target_kind"] == "seed":
+        result = create_ip_comic_script(
+            client=client,
+            mapping=mapping,
+            seed_record_id=plan["record_id"],
+            skill_runner=skill_runner,
+        )
+        return {**plan, "result_ids": result.script_ids}
+
+    result = run_ip_script_pipeline_next(
+        client=client,
+        mapping=mapping,
+        settings=settings,
+        script_record_id=plan["record_id"],
+        upload_to_feishu=upload_to_feishu,
+    )
+    return {**plan, "result_ids": list(result.result_ids)}
+
+
+def _official_plan_dict(plan: Any) -> dict[str, str]:
+    return {
+        "scope": "official",
+        "target_kind": str(plan.target_kind),
+        "record_id": str(plan.record_id),
+        "action": str(plan.action),
+        "reason": str(plan.reason),
+    }
 
 
 def _inspect_base(args: argparse.Namespace) -> int:
@@ -1574,6 +2076,10 @@ def _find_cli_record(client: FeishuBaseClient, table_id: str, record_id: str) ->
         if record.get("record_id") == record_id or record.get("id") == record_id:
             return record
     raise ValueError(f"Record not found: table_id={table_id}, record_id={record_id}")
+
+
+def _record_id(record: dict[str, Any]) -> str:
+    return str(record.get("record_id") or record.get("id") or "")
 
 
 def _load_runtime(mapping_path: str) -> tuple[Settings, FeishuMapping, FeishuBaseClient]:

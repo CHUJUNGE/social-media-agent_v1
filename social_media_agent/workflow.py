@@ -379,7 +379,12 @@ def write_topic_to_feishu(
             if skill_runner
             else _mock_canva_row(topic_fields, mapping, canva_headers, material_records)
         )
-        created = client.create_record(canva_export.table_id, row)
+        existing_export_record_id = _existing_canva_export_record_id(mapping, topic_fields)
+        if existing_export_record_id:
+            saved = client.update_record(canva_export.table_id, existing_export_record_id, row)
+        else:
+            saved = client.create_record(canva_export.table_id, row)
+        export_record_id = str(saved.get("record_id") or saved.get("id") or existing_export_record_id)
         result_payload = {
             "status": "success",
             "template_id": _field_text(
@@ -388,7 +393,7 @@ def write_topic_to_feishu(
             or "001",
             "content_fields": row,
             "canva_export_table": canva_export.name,
-            "canva_export_record_id": created.get("record_id") or created.get("id"),
+            "canva_export_record_id": export_record_id,
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
         client.update_record(
@@ -416,7 +421,7 @@ def write_topic_to_feishu(
     return FeishuWriteResult(
         topic_record_id=topic_record_id,
         topic_title=topic_title,
-        export_record_id=str(created.get("record_id") or created.get("id")),
+        export_record_id=export_record_id,
         fields_count=len(row),
         next_status=status,
         export_table_name=canva_export.name,
@@ -1035,6 +1040,21 @@ def _existing_content_fields(
         return {}
     content_fields = parsed.get("content_fields")
     return content_fields if isinstance(content_fields, dict) else {}
+
+
+def _existing_canva_export_record_id(
+    mapping: FeishuMapping, topic_fields: dict[str, Any]
+) -> str:
+    raw = _field_text(topic_fields.get(mapping.topics.fields["result_json"]))
+    if not raw:
+        return ""
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(parsed, dict):
+        return ""
+    return _field_text(parsed.get("canva_export_record_id"))
 
 
 def _material_source_text(materials: list[dict[str, Any]]) -> str:
