@@ -191,9 +191,18 @@ too many references can dilute identity and confuse composition.
 - Keep text short.
 - Prefer one line of caption or one dialogue beat per panel.
 - Long explanation belongs in post copy, not inside the image.
-- Do not rely on the image model to draw readable Chinese text. Ask for blank
-  speech balloon space, quiet caption space, or simple unreadable screen shapes,
-  then add final text after image generation when needed.
+- The image model should render short readable Chinese text directly in the
+  final comic page when the beat needs dialogue, a caption, or a sound effect.
+- Separate top-panel and bottom-panel text with a newline or semicolon in
+  `dialogue_or_caption`.
+- Use `（拟声：啪）`, `（拟声：咚）`, `（拟声：叮）`, or another very short cue when the
+  page needs a comic sound effect. Render it as expressive hand-lettering in
+  the panel, near the action that caused the sound.
+- Reserve text-safe composition space: upper-left or upper-right for speech
+  bubbles, lower margin for captions, and side whitespace for sound effects or
+  emphasis marks.
+- Do not render page numbers, panel labels, UI text, long paragraphs, random
+  tiny characters, signatures, or watermarks.
 
 ## Visual QA Checklist
 

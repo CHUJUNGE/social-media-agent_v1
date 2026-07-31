@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -173,7 +174,26 @@ def create_ip_comic_brief(
     force: bool = False,
 ) -> IPBriefResult:
     script_record = _find_record(client, mapping.scripts.table_id, script_record_id)
-    cached_rows = [] if force else _read_brief_rows_cache(script_record_id)
+    synced_dialogue = sync_ip_script_dialogue_from_full_script(
+        client,
+        mapping,
+        script_record_id,
+        script_record,
+        write=not dry_run,
+    )
+    if synced_dialogue and dry_run:
+        script_record = dict(script_record)
+        script_record["fields"] = dict(script_record.get("fields", {}))
+        script_record["fields"][mapping.scripts.fields["dialogue_json"]] = json.dumps(
+            synced_dialogue, ensure_ascii=False, indent=2
+        )
+    elif synced_dialogue:
+        script_record = _find_record(client, mapping.scripts.table_id, script_record_id)
+    script_fields = script_record.get("fields", {})
+    parsed_pages = pages_from_full_script(
+        _field_text(script_fields.get(mapping.scripts.fields["full_script"]))
+    )
+    cached_rows = [] if force or synced_dialogue else _read_brief_rows_cache(script_record_id)
     if cached_rows:
         rows = cached_rows
         result = {"pages": []}
@@ -184,6 +204,7 @@ def create_ip_comic_brief(
         if not isinstance(pages, list) or not pages:
             return IPBriefResult(script_record_id=script_record_id, page_ids=[], skipped=True)
         rows = [_comic_page_fields(mapping, script_record_id, page, result) for page in pages]
+        _apply_full_script_page_text_overrides(mapping, rows, parsed_pages)
         _write_brief_rows_cache(script_record_id, rows)
 
     if not rows:
@@ -306,6 +327,143 @@ def _generate_ip_comic_brief_result(
 
 def make_ip_skill_runner(settings: Settings) -> SkillRunner:
     return SkillRunner(model_client=ModelClient.from_settings(settings))
+
+
+def sync_ip_script_dialogue_from_full_script(
+    client: FeishuBaseClient,
+    mapping: IPMapping,
+    script_record_id: str,
+    script_record: dict[str, Any] | None = None,
+    write: bool = True,
+) -> list[dict[str, str]]:
+    record = script_record or _find_record(client, mapping.scripts.table_id, script_record_id)
+    fields = record.get("fields", {})
+    full_script = _field_text(fields.get(mapping.scripts.fields["full_script"]))
+    dialogue = dialogue_from_full_script(full_script)
+    if not dialogue:
+        return []
+    if not write:
+        return dialogue
+    client.update_record(
+        mapping.scripts.table_id,
+        script_record_id,
+        {
+            mapping.scripts.fields["dialogue_json"]: json.dumps(
+                dialogue, ensure_ascii=False, indent=2
+            )
+        },
+    )
+    return dialogue
+
+
+def dialogue_from_full_script(full_script: str) -> list[dict[str, str]]:
+    dialogue: list[dict[str, str]] = []
+    page_label = ""
+    line_pattern = re.compile(r"^(?P<label>[^：:]{1,30})[：:](?P<line>.+)$")
+    for raw_line in full_script.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("第") and "页" in line:
+            page_label = line.split("｜", 1)[0].strip()
+            continue
+        match = line_pattern.match(line)
+        if not match:
+            continue
+        label = match.group("label").strip()
+        text = match.group("line").strip()
+        if not text or label in {"场景", "画面", "标题"}:
+            continue
+        speaker = label
+        note = ""
+        note_match = re.match(r"^(?P<prefix>[^（）()]+)[（(](?P<note>[^）)]+)[）)]$", label)
+        if note_match:
+            prefix = note_match.group("prefix").strip()
+            note = note_match.group("note").strip()
+            speaker = note if prefix in {"独白", "旁白"} and note else prefix
+            if prefix in {"独白", "旁白"}:
+                note = prefix
+        if not speaker or len(text) > 300:
+            continue
+        story_function = "从完整脚本同步的对白"
+        if page_label:
+            story_function = f"{page_label}从完整脚本同步的对白"
+        if note:
+            story_function += f"；原标注：{note}"
+        dialogue.append(
+            {
+                "speaker": speaker,
+                "line": text,
+                "story_function": story_function,
+            }
+        )
+    return dialogue
+
+
+def pages_from_full_script(full_script: str) -> list[dict[str, Any]]:
+    pages: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    body_lines: list[str] = []
+    page_pattern = re.compile(r"^第(?P<number>\d+)页(?:[｜|](?P<title>.+))?$")
+    for raw_line in full_script.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        header_line = line
+        if header_line.startswith("\u3010") and header_line.endswith("\u3011"):
+            header_line = header_line[1:-1].strip()
+        match = page_pattern.match(header_line)
+        if match:
+            if current is not None:
+                current["body"] = "\n".join(body_lines).strip()
+                pages.append(current)
+            current = {
+                "page_number": int(match.group("number")),
+                "page_role": (match.group("title") or "").strip(),
+                "story_event": "",
+                "visible_action": "",
+                "main_text": "",
+            }
+            body_lines = []
+            continue
+        if current is None:
+            continue
+        body_lines.append(line)
+        if line.startswith("画面：") or line.startswith("画面:"):
+            current["visible_action"] = _after_label(line)
+        elif line.startswith("场景：") or line.startswith("场景:"):
+            scene = _after_label(line)
+            current["story_event"] = scene
+        else:
+            dialogue_match = re.match(r"^[^：:]{1,30}[：:].+$", line)
+            if dialogue_match:
+                current["main_text"] = (
+                    f"{current['main_text']}\n{line}".strip()
+                    if current.get("main_text")
+                    else line
+                )
+    if current is not None:
+        current["body"] = "\n".join(body_lines).strip()
+        pages.append(current)
+    return pages
+
+
+def _current_script_structure(raw_structure: Any, parsed_pages: list[dict[str, Any]]) -> dict[str, Any]:
+    structure = _json_field(raw_structure, {})
+    if not isinstance(structure, dict):
+        structure = {}
+    if parsed_pages:
+        structure = dict(structure)
+        structure["page_plan"] = parsed_pages
+        structure["page_plan_source"] = "full_script"
+    return structure
+
+
+def _after_label(line: str) -> str:
+    for separator in ("：", ":"):
+        if separator in line:
+            return line.split(separator, 1)[1].strip()
+    return line.strip()
 
 
 def _ip_seed_payload(
@@ -464,17 +622,22 @@ def _ip_brief_payload(
 ) -> dict[str, Any]:
     fields = script_record.get("fields", {})
     script_record_id = str(script_record.get("record_id") or script_record.get("id") or "")
+    full_script = _field_text(fields.get(mapping.scripts.fields["full_script"]))
+    parsed_pages = pages_from_full_script(full_script)
     script = {
         "script_id": _field_text(fields.get(mapping.scripts.fields["script_id"])),
         "script_title": _field_text(fields.get(mapping.scripts.fields["script_title"])),
         "logline": _field_text(fields.get(mapping.scripts.fields["logline"])),
         "story_summary": _field_text(fields.get(mapping.scripts.fields["story_summary"])),
         "characters": _json_field(fields.get(mapping.scripts.fields["characters_json"]), []),
-        "structure": _json_field(fields.get(mapping.scripts.fields["structure_json"]), {}),
-        "full_script": _field_text(fields.get(mapping.scripts.fields["full_script"])),
+        "structure": _current_script_structure(
+            fields.get(mapping.scripts.fields["structure_json"]), parsed_pages
+        ),
+        "full_script": full_script,
         "dialogue": _json_field(fields.get(mapping.scripts.fields["dialogue_json"]), []),
         "recommended_pages": _field_text(fields.get(mapping.scripts.fields["recommended_pages"])),
         "review_notes": _field_text(fields.get(mapping.scripts.fields["review_notes"])),
+        "current_page_plan": parsed_pages,
     }
     return {
         "script_record_id": script_record_id,
@@ -487,7 +650,8 @@ def _ip_brief_payload(
         "image_model_notes": (
             "Downstream image model is gpt-image-2 through an OpenAI-compatible API. "
             "Use Feishu full-body character attachments as direct identity references. "
-            "Do not ask the image model to render readable Chinese text; reserve blank lettering space."
+            "The uploaded full-body reference for each visible character is the identity source of truth. "
+            "Render only short provided Chinese comic text directly in the image when requested."
         ),
         "page_count": _field_text(fields.get(mapping.scripts.fields["recommended_pages"])) or "10",
         "panel_count_per_page": 2,
@@ -701,6 +865,49 @@ def _comic_page_fields(
     return {key: value for key, value in fields.items() if value not in ("", None)}
 
 
+def _apply_full_script_page_text_overrides(
+    mapping: IPMapping,
+    rows: list[dict[str, Any]],
+    parsed_pages: list[dict[str, Any]],
+) -> None:
+    if not parsed_pages:
+        return
+    text_by_page = {
+        str(page.get("page_number")): _renderable_dialogue_text(page.get("main_text"))
+        for page in parsed_pages
+    }
+    page_number_field = mapping.comic_panels.fields["page_number"]
+    page_text_field = mapping.comic_panels.fields["page_text"]
+    dialogue_field = mapping.comic_panels.fields["dialogue_or_caption"]
+    for row in rows:
+        page_number = _field_text(row.get(page_number_field))
+        if page_number not in text_by_page:
+            continue
+        text = text_by_page[page_number]
+        if text:
+            row[page_text_field] = text
+            row[dialogue_field] = text
+        else:
+            row.pop(page_text_field, None)
+            row.pop(dialogue_field, None)
+
+
+def _renderable_dialogue_text(value: Any) -> str:
+    lines: list[str] = []
+    for raw_line in _field_text(value).splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        match = re.match(r"^(?P<label>[^：:]{1,30})[：:](?P<text>.+)$", line)
+        if match:
+            label = match.group("label").strip()
+            text = match.group("text").strip()
+            if label not in {"场景", "画面", "标题"}:
+                line = text
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _xhs_publishing_fields(
     mapping: IPMapping,
     script_record: dict[str, Any],
@@ -853,9 +1060,10 @@ def _page_generation_prompt(
 ) -> str:
     parts = [
         f"Page purpose: {_field_text(page.get('page_purpose'))}",
-        f"Page text intent, reserve space but do not render as text: {_field_text(page.get('page_text'))}",
+        f"Page text to render in the artwork when useful: {_field_text(page.get('page_text'))}",
         f"Top panel: {_field_text(panel_1.get('image_prompt'))}",
         f"Bottom panel: {_field_text(panel_2.get('image_prompt'))}",
+        "Render short readable Chinese dialogue, captions, sound effects, speech bubbles, and comic emphasis marks directly in the final page image.",
         f"Layout notes: {_field_text(page.get('layout_notes'))}",
     ]
     return "\n".join(part for part in parts if not part.endswith(": "))
@@ -961,7 +1169,34 @@ def _character_payload(mapping: IPMapping, record: dict[str, Any]) -> dict[str, 
     payload = {"record_id": str(record.get("record_id") or record.get("id") or "")}
     for logical_name, field_name in mapping.characters.fields.items():
         payload[logical_name] = _field_value(fields.get(field_name))
+    payload["visual_identity_lock"] = _visual_identity_lock(payload)
     return payload
+
+
+def _visual_identity_lock(character: dict[str, Any]) -> str:
+    character_id = _field_text(character.get("character_id"))
+    name = _field_text(character.get("name"))
+    if character_id == "R001" or name == "小斗":
+        return (
+            "小斗/R001 is a dog/canine character, not a cat. Match the uploaded "
+            "小斗 full-body reference exactly: floppy dog ears, dog muzzle/nose, "
+            "dog paws, dog tail, gentle dog head silhouette, 170cm body "
+            "proportion, cleanfit outfit, black backpack. Never describe or draw "
+            "小斗 as 猫科/cat/cat ears/cat paws."
+        )
+    if character_id == "R002" or name == "喵总监":
+        return (
+            "喵总监/R002 is a cat character. Match the uploaded 喵总监 full-body "
+            "reference exactly: cat head, cat ears, cat paws, glasses, 160cm body "
+            "proportion, cleanfit white-collar outfit."
+        )
+    if character_id == "R003" or name == "熊总":
+        return (
+            "熊总/R003 is a bear character. Match the uploaded 熊总 full-body "
+            "reference exactly: bear head, broad bear paws, glasses, 180cm body "
+            "proportion, formal-casual outfit."
+        )
+    return "Match the uploaded full-body reference exactly; do not change species, head shape, face, body proportion, limbs, tail, outfit feel, or signature item."
 
 
 def _find_record(

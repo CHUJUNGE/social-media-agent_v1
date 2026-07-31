@@ -1,0 +1,45 @@
+{
+  "key": "story_materials",
+  "table_id": "tblbcTbxjb7kPZLe",
+  "records": [
+    {
+      "fields": {
+        "原始故事": "小斗是一个应届留学生毕业生，信心满满的投递，为了来到心心念念的上海苦苦投递中，在小红书上刷到一篇AI初创公司的招聘帖子，愉快的面试后，回国就紧锣密鼓的入职。入职后，喵总监和熊总介绍了公司和自己（此处省略）。我对公司要做的事情还是一知半解，于是有了以下的对话。小斗：所以说咱们和咨询公司的区别是什么呢？喵总监：你可以理解为咨询公司是做高级定制的衣服，那我们想做的事情是借助缝纫机，也就是AI的力量，做出量产的高定成衣。我好像明白了，然后开始“成衣制作之旅“。熊总在一旁偷偷观察中。",
+        "发生场景": "个人独白场景，办公室工位场景",
+        "处理状态": "暂不采用",
+        "涉及人物": "小斗，喵总监，熊总",
+        "素材ID": "1"
+      },
+      "id": "recvq61tbbHP3j",
+      "record_id": "recvq61tbbHP3j"
+    },
+    {
+      "fields": {
+        "素材ID": "2"
+      },
+      "id": "recvq61tbbq9qY",
+      "record_id": "recvq61tbbq9qY"
+    },
+    {
+      "fields": {
+        "素材ID": "3"
+      },
+      "id": "recvq61tbb45wS",
+      "record_id": "recvq61tbb45wS"
+    },
+    {
+      "fields": {
+        "素材ID": "4"
+      },
+      "id": "recvq61tbbY85S",
+      "record_id": "recvq61tbbY85S"
+    },
+    {
+      "fields": {
+        "素材ID": "5"
+      },
+      "id": "recvq61tbbyAIh",
+      "record_id": "recvq61tbbyAIh"
+    }
+  ]
+}

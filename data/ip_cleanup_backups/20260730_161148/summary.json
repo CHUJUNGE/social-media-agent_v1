@@ -1,0 +1,44 @@
+[
+  {
+    "key": "characters",
+    "table_id": "tbl1hr2ayBPW9HVY",
+    "before": 11,
+    "deleted": 0,
+    "after": 11
+  },
+  {
+    "key": "story_materials",
+    "table_id": "tblbcTbxjb7kPZLe",
+    "before": 5,
+    "deleted": 5,
+    "after": 0
+  },
+  {
+    "key": "story_seeds",
+    "table_id": "tbl6iWvo0Tt688Vn",
+    "before": 2,
+    "deleted": 2,
+    "after": 0
+  },
+  {
+    "key": "scripts",
+    "table_id": "tblsduGDiM9ZdPRX",
+    "before": 2,
+    "deleted": 2,
+    "after": 0
+  },
+  {
+    "key": "comic_panels",
+    "table_id": "tblJsQ4vgoI1Q8zS",
+    "before": 9,
+    "deleted": 9,
+    "after": 0
+  },
+  {
+    "key": "xhs_publishing",
+    "table_id": "tblpWn5uK6nxWAJ4",
+    "before": 2,
+    "deleted": 2,
+    "after": 0
+  }
+]

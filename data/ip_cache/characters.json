@@ -38,7 +38,8 @@
         "type": "image/png",
         "url": "https://open.feishu.cn/open-apis/drive/v1/medias/YsGabM8J6ozJcwx7jiccWVmjn3z/download"
       }
-    ]
+    ],
+    "visual_identity_lock": "小斗/R001 is a dog/canine character, not a cat. Match the uploaded 小斗 full-body reference exactly: floppy dog ears, dog muzzle/nose, dog paws, dog tail, gentle dog head silhouette, 170cm body proportion, cleanfit outfit, black backpack. Never describe or draw 小斗 as 猫科/cat/cat ears/cat paws."
   },
   {
     "record_id": "rec27Q0be9WGTh",
@@ -80,7 +81,8 @@
         "type": "image/png",
         "url": "https://open.feishu.cn/open-apis/drive/v1/medias/Y3MVbVUpnoKtCexbo4qcrNNlnxb/download"
       }
-    ]
+    ],
+    "visual_identity_lock": "喵总监/R002 is a cat character. Match the uploaded 喵总监 full-body reference exactly: cat head, cat ears, cat paws, glasses, 160cm body proportion, cleanfit white-collar outfit."
   },
   {
     "record_id": "rec27Q0be9WH3n",
@@ -121,6 +123,7 @@
         "type": "image/png",
         "url": "https://open.feishu.cn/open-apis/drive/v1/medias/JU6ybg8DbocsJYxis2UcI88HnTg/download"
       }
-    ]
+    ],
+    "visual_identity_lock": "熊总/R003 is a bear character. Match the uploaded 熊总 full-body reference exactly: bear head, broad bear paws, glasses, 180cm body proportion, formal-casual outfit."
   }
 ]

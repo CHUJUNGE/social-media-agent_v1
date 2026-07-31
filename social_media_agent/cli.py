@@ -30,9 +30,11 @@ from social_media_agent.ip_workflow import (
     create_ip_comic_script,
     create_ip_story_seeds,
     create_ip_xhs_packaging,
+    dialogue_from_full_script,
     make_ip_skill_runner,
     scan_ip_story_materials,
     scan_ip_story_seeds,
+    sync_ip_script_dialogue_from_full_script,
 )
 from social_media_agent.mapping import FeishuMapping
 from social_media_agent.llm import ModelClient
@@ -437,6 +439,23 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to IP Feishu field mapping JSON.",
     )
 
+    ip_sync_dialogue = subparsers.add_parser(
+        "ip-sync-dialogue",
+        help="Sync IP script dialogue JSON from the human-readable full script field.",
+    )
+    ip_sync_dialogue.add_argument("--script-record-id", required=True)
+    ip_sync_dialogue.add_argument("--dry-run", action="store_true")
+    ip_sync_dialogue.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print the generated dialogue JSON.",
+    )
+    ip_sync_dialogue.add_argument(
+        "--mapping",
+        default="config/feishu_mapping_ip.json",
+        help="Path to IP Feishu field mapping JSON.",
+    )
+
     ip_brief = subparsers.add_parser(
         "ip-brief",
         help="Generate IP comic page briefs from one script and write them to Feishu.",
@@ -647,6 +666,8 @@ def main(argv: list[str] | None = None) -> int:
         return _ip_scan_seeds(args)
     if args.command == "ip-script":
         return _ip_script(args)
+    if args.command == "ip-sync-dialogue":
+        return _ip_sync_dialogue(args)
     if args.command == "ip-brief":
         return _ip_brief(args)
     if args.command == "ip-generate-images":
@@ -776,6 +797,36 @@ def _ip_script(args: argparse.Namespace) -> int:
         print(f"- {script_id}")
     if args.dry_run and args.verbose and result.preview:
         print(json.dumps(result.preview, ensure_ascii=False, indent=2))
+    return 0
+
+
+def _ip_sync_dialogue(args: argparse.Namespace) -> int:
+    settings = Settings.load()
+    try:
+        settings.require_feishu()
+        mapping = IPMapping.load(args.mapping)
+        client = build_ip_feishu_client(settings, mapping)
+        record = client.get_record(mapping.scripts.table_id, args.script_record_id)
+        if args.dry_run:
+            full_script = _field_for_display(
+                record.get("fields", {}).get(mapping.scripts.fields["full_script"])
+            )
+            dialogue = dialogue_from_full_script(full_script)
+        else:
+            dialogue = sync_ip_script_dialogue_from_full_script(
+                client, mapping, args.script_record_id, record
+            )
+        if not dialogue:
+            raise ValueError("No dialogue lines found in the full script field.")
+    except (ValueError, FeishuApiError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+    action = "Prepared" if args.dry_run else "Updated"
+    print(f"{action} dialogue JSON for script {args.script_record_id}.")
+    print(f"- dialogue_items={len(dialogue)}")
+    if args.verbose:
+        print(json.dumps(dialogue, ensure_ascii=False, indent=2))
     return 0
 
 

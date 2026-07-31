@@ -60,7 +60,10 @@ def sample_paper_background(image: Image.Image) -> tuple[int, int, int]:
         (width - 13, height - 13),
         (width // 2, 12),
     ]
-    samples = [rgb.getpixel((max(0, min(width - 1, x)), max(0, min(height - 1, y)))) for x, y in points]
+    samples = [
+        rgb.getpixel((max(0, min(width - 1, x)), max(0, min(height - 1, y))))
+        for x, y in points
+    ]
     return tuple(round(sum(sample[index] for sample in samples) / len(samples)) for index in range(3))
 
 

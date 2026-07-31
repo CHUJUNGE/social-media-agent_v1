@@ -1,0 +1,59 @@
+{
+  "app_token": "N5EhbEk2FaOfYis5L3kcAhbmn3g",
+  "backup_dir": "data\\ip_cleanup_backups\\20260731_102054",
+  "kept_tables": [
+    {
+      "key": "characters",
+      "table_id": "tbl1hr2ayBPW9HVY",
+      "name": "角色表",
+      "record_count": 11
+    }
+  ],
+  "cleared_tables": [
+    {
+      "key": "story_materials",
+      "table_id": "tblbcTbxjb7kPZLe",
+      "name": "故事素材",
+      "backed_up_count": 1,
+      "deleted_count": 1,
+      "remaining_count": 0,
+      "backup_file": "data\\ip_cleanup_backups\\20260731_102054\\story_materials_tblbcTbxjb7kPZLe.json"
+    },
+    {
+      "key": "story_seeds",
+      "table_id": "tbl6iWvo0Tt688Vn",
+      "name": "故事种子",
+      "backed_up_count": 1,
+      "deleted_count": 1,
+      "remaining_count": 0,
+      "backup_file": "data\\ip_cleanup_backups\\20260731_102054\\story_seeds_tbl6iWvo0Tt688Vn.json"
+    },
+    {
+      "key": "scripts",
+      "table_id": "tblsduGDiM9ZdPRX",
+      "name": "脚本表",
+      "backed_up_count": 1,
+      "deleted_count": 1,
+      "remaining_count": 0,
+      "backup_file": "data\\ip_cleanup_backups\\20260731_102054\\scripts_tblsduGDiM9ZdPRX.json"
+    },
+    {
+      "key": "comic_panels",
+      "table_id": "tblJsQ4vgoI1Q8zS",
+      "name": "漫画分镜表",
+      "backed_up_count": 10,
+      "deleted_count": 10,
+      "remaining_count": 0,
+      "backup_file": "data\\ip_cleanup_backups\\20260731_102054\\comic_panels_tblJsQ4vgoI1Q8zS.json"
+    },
+    {
+      "key": "xhs_publishing",
+      "table_id": "tblpWn5uK6nxWAJ4",
+      "name": "小红书发布表",
+      "backed_up_count": 0,
+      "deleted_count": 0,
+      "remaining_count": 0,
+      "backup_file": "data\\ip_cleanup_backups\\20260731_102054\\xhs_publishing_tblpWn5uK6nxWAJ4.json"
+    }
+  ]
+}

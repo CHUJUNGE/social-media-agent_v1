@@ -30,14 +30,19 @@ class ImageGenerationError(RuntimeError):
 
 RUNTIME_CHARACTER_IDENTITY_RULE = (
     "Runtime character anatomy rule: for every visible anthropomorphic animal "
-    "character, match the uploaded full-body reference for species, head, body "
-    "proportion, and limb endings. Hands/feet must follow the animal species "
-    "shown in the reference. Cat characters use rounded cat paw/mitten anatomy "
-    "with subtle paw or claw cues; dog characters use dog paw/mitten anatomy; "
-    "bear characters use broad bear paw anatomy. A simplified opposable animal "
-    "thumb or grasping paw is allowed for holding objects, but do not draw open "
-    "human palms, ordinary human five-finger hands, human fingernails, human "
-    "shoes, or human feet unless the reference explicitly shows that design."
+    "character, the uploaded full-body reference image is the only source of "
+    "truth for the character's identity. Copy the reference character's animal "
+    "species, head silhouette, ear shape, muzzle/nose shape, face outline, body "
+    "proportion, limb endings, tail, outfit feel, and signature item exactly. "
+    "Do not reinterpret, hybridize, simplify into another species, or replace a "
+    "character with a similar-looking animal. R001/Xiaodou/小斗 is a dog/canine "
+    "character with floppy dog ears, dog muzzle, dog paws, and dog tail; never "
+    "draw 小斗 as a cat or with cat ears. R002/喵总监 is a cat character with "
+    "glasses. R003/熊总 is a bear character with glasses. Hands/feet must follow "
+    "the species shown in the reference. A simplified opposable animal thumb or "
+    "grasping paw is allowed for holding objects, but do not draw open human "
+    "palms, ordinary human five-finger hands, human fingernails, human shoes, "
+    "or human feet unless the reference explicitly shows that design."
 )
 
 
@@ -104,7 +109,7 @@ def generate_ip_page_images(
                 mapping=mapping,
                 characters=characters,
                 output_dir=settings.runs_dir / "ip_references" / page_id,
-                prompt=base_prompt,
+                prompt=_reference_selection_prompt(mapping, fields),
             )
             output_path = (
                 settings.image_output_dir
@@ -199,7 +204,7 @@ def _generate_panel_images(
             mapping=mapping,
             characters=characters,
             output_dir=settings.runs_dir / "ip_references" / page_id,
-            prompt=base_prompt,
+            prompt=_reference_selection_prompt(mapping, fields, panel_number),
         )
         output_path = (
             settings.image_output_dir
@@ -262,6 +267,9 @@ def _page_prompt(mapping: IPMapping, fields: dict[str, Any]) -> str:
 def _page_base_prompt(mapping: IPMapping, fields: dict[str, Any]) -> str:
     page_prompt_field = mapping.comic_panels.fields.get("page_prompt")
     page_prompt = _field_text(fields.get(page_prompt_field)) if page_prompt_field else ""
+    page_text = _field_text(fields.get(mapping.comic_panels.fields["page_text"]))
+    dialogue = _field_text(fields.get(mapping.comic_panels.fields["dialogue_or_caption"]))
+    layout = _field_text(fields.get(mapping.comic_panels.fields["layout_notes"]))
     if page_prompt:
         return (
             "Create ONE complete Xiaohongshu comic page, not separate images. "
@@ -271,16 +279,19 @@ def _page_base_prompt(mapping: IPMapping, fields: dict[str, Any]) -> str:
             "Do not make it look like two screenshots pasted together; keep one continuous sketchbook page with consistent paper texture, margin, line weight, and lighting. "
             "Use black-and-white loose pen sketch style, lots of whitespace, restrained expressions, minimal functional backgrounds. "
             f"{RUNTIME_CHARACTER_IDENTITY_RULE} "
-            "Leave blank caption/speech areas for later lettering; no readable text, no numbers, no page number, no panel labels, no tiny marks at the bottom in the generated art.\n\n"
+            "Render the required short Chinese dialogue, captions, sound effects, speech bubbles, and comic emphasis marks directly inside the artwork. "
+            "Text must be handwritten-looking, black, readable, and integrated with the sketch style. Use speech bubbles, caption strips, small burst marks, motion lines, and short sound-effect lettering where appropriate. "
+            "Speaker labels and narration labels such as 独白（小斗）, 小斗（内心）, 小斗, 熊总, 喵总监 are metadata only; never render those labels or the colon in the image. Render only the spoken or caption text after the colon. "
+            "Do not add any extra words beyond the provided text. Do not add page numbers, panel labels, signatures, watermarks, or tiny footer marks.\n\n"
             f"{page_prompt}\n"
+            f"Exact page text to render if useful: {page_text}\n"
+            f"Exact dialogue/caption/sound effects to render: {dialogue}\n"
+            f"Text placement and comic-effect notes: {layout}\n"
             "Final output: one vertical 3:4 page image with exactly two clearly framed story panels stacked vertically. Bottom edge must be blank paper only, with no page number or digits."
         )
 
-    page_text = _field_text(fields.get(mapping.comic_panels.fields["page_text"]))
     panel_1 = _field_text(fields.get(mapping.comic_panels.fields["panel_1_prompt"]))
     panel_2 = _field_text(fields.get(mapping.comic_panels.fields["panel_2_prompt"]))
-    dialogue = _field_text(fields.get(mapping.comic_panels.fields["dialogue_or_caption"]))
-    layout = _field_text(fields.get(mapping.comic_panels.fields["layout_notes"]))
     return (
         "Create ONE complete Xiaohongshu comic page, not separate images. "
         "Canvas ratio must be vertical 3:4. The page contains exactly two scenes/panels arranged top and bottom inside the same image, sharing one unified warm off-white paper background color RGB(245,242,236). "
@@ -289,11 +300,14 @@ def _page_base_prompt(mapping: IPMapping, fields: dict[str, Any]) -> str:
         "Do not make it look like two screenshots pasted together; keep one continuous sketchbook page with consistent paper texture, margin, line weight, and lighting. "
         "Use black-and-white loose pen sketch style, lots of whitespace, restrained expressions, minimal functional backgrounds. "
         f"{RUNTIME_CHARACTER_IDENTITY_RULE} "
-        "Leave blank caption/speech areas for later lettering; no readable text, no numbers, no page number, no panel labels, no tiny marks at the bottom in the generated art.\n\n"
-        f"Page caption intent for later lettering only, do not draw it: {page_text}\n"
+        "Render the required short Chinese dialogue, captions, sound effects, speech bubbles, and comic emphasis marks directly inside the artwork. "
+        "Text must be handwritten-looking, black, readable, and integrated with the sketch style. Use speech bubbles, caption strips, small burst marks, motion lines, and short sound-effect lettering where appropriate. "
+        "Speaker labels and narration labels such as 独白（小斗）, 小斗（内心）, 小斗, 熊总, 喵总监 are metadata only; never render those labels or the colon in the image. Render only the spoken or caption text after the colon. "
+        "Do not add any extra words beyond the provided text. Do not add page numbers, panel labels, signatures, watermarks, or tiny footer marks.\n\n"
+        f"Exact page text to render if useful: {page_text}\n"
         f"Top scene / panel 1: {panel_1}\n"
         f"Bottom scene / panel 2: {panel_2}\n"
-        f"Dialogue or caption to reserve space for, but do not render as text: {dialogue}\n"
+        f"Exact dialogue/caption/sound effects to render: {dialogue}\n"
         f"Layout notes: {layout}\n"
         "Final output: one vertical 3:4 page image with exactly two clearly framed story panels stacked vertically. Bottom edge must be blank paper only, with no page number or digits."
     )
@@ -584,6 +598,30 @@ def _character_payload_to_fields(mapping: IPMapping, payload: dict[str, Any]) ->
     return fields
 
 
+def _reference_selection_prompt(
+    mapping: IPMapping, fields: dict[str, Any], panel_number: int | None = None
+) -> str:
+    source_keys = [
+        "page_text",
+        "dialogue_or_caption",
+        "page_prompt",
+        "panel_1_prompt",
+        "panel_2_prompt",
+    ]
+    if panel_number in (1, 2):
+        source_keys = [
+            "page_text",
+            "dialogue_or_caption",
+            f"panel_{panel_number}_prompt",
+        ]
+    text_parts = [
+        _field_text(fields.get(mapping.comic_panels.fields[key]))
+        for key in source_keys
+        if key in mapping.comic_panels.fields
+    ]
+    return "\n".join(text_parts)
+
+
 def _download_character_references(
     client: FeishuBaseClient,
     mapping: IPMapping,
@@ -597,23 +635,45 @@ def _download_character_references(
         fields = character.get("fields", {})
         character_id = _field_text(fields.get(mapping.characters.fields["character_id"]))
         name = _field_text(fields.get(mapping.characters.fields["name"]))
-        aliases = [text for text in (character_id, name) if text]
-        if aliases and not any(alias in prompt for alias in aliases):
+        aliases = [name] if name else [character_id]
+        if aliases and not any(_has_positive_alias(prompt, alias) for alias in aliases):
             continue
         attachments = _attachments(fields.get(mapping.characters.fields["full_body_reference_image"]))
         for index, attachment in enumerate(attachments, start=1):
             url = attachment.get("url") or attachment.get("tmp_url")
             if not url:
                 continue
-            name = _safe_filename(
-                f"{character_id or 'character'}_{attachment.get('name') or index}.png"
-            )
+            name = _safe_filename(f"{character_id or 'character'}_reference_{index}.png")
             path = output_dir / name
             if not path.exists():
                 client.download_url(str(url), path)
             paths.append(path)
             break
     return paths
+
+
+def _has_positive_alias(text: str, alias: str) -> bool:
+    start = 0
+    while True:
+        index = text.find(alias, start)
+        if index < 0:
+            return False
+        context = text[max(0, index - 16) : min(len(text), index + len(alias) + 16)].lower()
+        negative_markers = (
+            "no ",
+            "not ",
+            "never ",
+            "不要",
+            "不是",
+            "绝对不要",
+            "不能",
+            "禁止",
+            "排除",
+            "非",
+        )
+        if not any(marker in context for marker in negative_markers):
+            return True
+        start = index + len(alias)
 
 
 def _attachments(value: Any) -> list[dict[str, Any]]:

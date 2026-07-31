@@ -41,7 +41,7 @@ class SkillRunner:
         result = self.model_client.complete_json(
             system=system,
             user=_json_payload(payload),
-            max_tokens=7000,
+            max_tokens=12000,
         )
         _require_dict(result, "content_fields")
         _require_dict(result, "field_notes")

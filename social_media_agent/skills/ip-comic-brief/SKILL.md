@@ -101,6 +101,13 @@ Return JSON only:
 - Default every image prompt to the observational black-and-white pen sketch
   style from the visual-style reference.
 - Include each character's key visual marker and behavior cue in prompts.
+- Treat each character's `visual_identity_lock` as mandatory for every visible
+  character. Do not infer species, facial structure, body shape, clothing, or
+  signature items from the character name or story role. The uploaded full-body
+  reference for that exact character is the identity source of truth. In
+  particular, 小斗/R001 is a dog/canine character matching the uploaded 小斗
+  reference, never a cat; 喵总监/R002 is the cat character; 熊总/R003 is the bear
+  character.
 - Treat uploaded full-body reference images as authoritative. The prompt must
   state that character appearance should match the reference exactly: same animal
   head structure, face shape, body proportion, species-appropriate animal hands,
@@ -140,11 +147,23 @@ Return JSON only:
 - Keep backgrounds minimal and functional. Include only props or setting cues
   needed for the story beat; do not draw the whole company office unless the
   location itself matters.
-- Do not ask the image model to render long Chinese text, UI text, numbers, or
-  labels. Use blank/clean speech balloon space or short placeholder-free visual
-  cues; final lettering can be added after image generation.
+- Ask the image model to render only short Chinese text that belongs inside the
+  comic: dialogue, caption strips, sound effects, and small expressive marks.
+  Do not ask it to render long paragraphs, detailed UI text, page numbers, panel
+  labels, signatures, or watermarks.
 - Put only short text in `dialogue_or_caption`; long copy belongs in
   Xiaohongshu post body.
+- Write `dialogue_or_caption` as exact on-image text. Use one line per panel,
+  or separate the top and bottom panel text with a semicolon. Keep each panel to
+  one dialogue/caption beat and no more than 14 Chinese characters when possible.
+- When a panel needs a sound effect or comic energy mark, include it inline as
+  `（拟声：啪）`, `（拟声：咚）`, or another very short Chinese sound cue. Use sound
+  effects sparingly and only when the action clearly supports them. These sound
+  effects should be rendered directly in the image as expressive hand-lettering.
+- Mention desired text placement in `lettering_safe_zone` and
+  `layout_notes`, such as `top-right speech bubble`, `bottom-left caption`, or
+  `leave upper-left blank for sound effect`. Avoid placing text over faces,
+  paws/hands, laptops, or signature items.
 - The first page must work as a cover or strong opening hook.
 - The final page must give emotional closure or a clear cliffhanger.
 - Avoid impossible prompts such as many actions happening in one panel.
@@ -183,9 +202,9 @@ For every panel:
 - Include camera distance: 远景, 中景, 近景, 特写, 插入镜头, or 过肩.
 - Include continuity when useful: same scene push-in, next action beat,
   reaction shot, cause-effect, match cut, or scene transition.
-- Keep dialogue/caption short enough to fit after lettering. Prefer one line
+- Keep dialogue/caption short enough to render clearly. Prefer one line
   per panel and no more than two short lines.
-- Reserve `lettering_safe_zone` so later text does not cover faces, hands,
+- Reserve `lettering_safe_zone` so rendered text does not cover faces, hands,
   laptops, or signature items.
 
 If a panel cannot be drawn as a single still image, split or simplify it before
@@ -204,8 +223,8 @@ image worker:
 4. State the action, expression, camera, and minimal setting.
 5. State the required blank space or speech balloon area if text will be added
    later.
-6. End with "no readable text in the generated art" unless the panel is
-   intentionally text-free.
+6. State the exact short Chinese text to render in speech bubbles, caption
+   strips, or sound effects. If the panel is intentionally text-free, say so.
 
 When a character appears, `reference_images` must include the matching
 `reference_name` from `reference_manifest`.
